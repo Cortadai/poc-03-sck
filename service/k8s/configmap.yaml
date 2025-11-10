@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: poc-03-sck  # ← DEBE coincidir con spring.application.name
+  namespace: default
+data:
+  application.yml: |
+    app:
+      name: "Mi Aplicación en Kubernetes - POC 03"
+      version: "1.0.0"
+    database:
+      host: "mongodb.default.svc.cluster.local"
+      port: "27017"

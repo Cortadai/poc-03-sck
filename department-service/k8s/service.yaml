@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: department
+  namespace: default
+  labels:
+    app: department
+spec:
+  type: NodePort # acceso externo desde el host
+  selector:
+    app: department
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30080
+      name: http
