@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: employee
+  namespace: default
+data:
+  application.yml: |
+    # Configuración para Employee Service de Testing
+    server:
+      port: 8080
+    
+    app:
+      name: "Employee Service"
+      version: "2.0.0"
+      environment: "test-k3s"
+      feature:
+        cache-enabled: true
+        analytics-enabled: false
+    
+    # Variables de prueba específicas
+    testing:
+      mode: "integration"
+      description: "Estamos leyendo esto desde un ConfigMap en k3s real"
+      expected-employees: 3
+      debug: true
