@@ -19,6 +19,7 @@ import org.testcontainers.k3s.K3sContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -216,4 +217,61 @@ public class EmployeeServiceK3sTest {
         log.info("✓ Test PASÓ: Filtrado por departamento funciona contra k3s real");
         log.info(SEPARATOR + "\n");
     }
+
+    /**
+     * Test 5: Verificar que health endpoint está disponible y retorna UP
+     */
+    @Test
+    void testHealthCheckEndpoint() throws Exception {
+        log.info("\n" + SEPARATOR);
+        log.info("🏥 TEST: testHealthCheckEndpoint");
+        log.info(SEPARATOR);
+
+        log.info("→ Enviando GET /actuator/health");
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        log.info("✓ Health check respondió con status UP");
+        log.info("✓ Test PASÓ: /actuator/health está disponible");
+        log.info(SEPARATOR + "\n");
+    }
+
+    /**
+     * Test 6: Verificar que métricas están disponibles
+     */
+    @Test
+    void testMetricsEndpoint() throws Exception {
+        log.info("\n" + SEPARATOR);
+        log.info("📊 TEST: testMetricsEndpoint");
+        log.info(SEPARATOR);
+
+        log.info("→ Enviando GET /actuator/metrics");
+        mockMvc.perform(get("/actuator/metrics"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.names").isArray());
+
+        log.info("✓ Metrics endpoint respondió correctamente");
+        log.info("✓ Test PASÓ: /actuator/metrics está disponible");
+        log.info(SEPARATOR + "\n");
+    }
+
+    /**
+     * Test 7: Verificar que info endpoint muestra información de la app
+     */
+    @Test
+    void testInfoEndpoint() throws Exception {
+        log.info("\n" + SEPARATOR);
+        log.info("ℹ️ TEST: testInfoEndpoint");
+        log.info(SEPARATOR);
+
+        log.info("→ Enviando GET /actuator/info");
+        mockMvc.perform(get("/actuator/info"))
+                .andExpect(status().isOk());
+
+        log.info("✓ Info endpoint respondió correctamente");
+        log.info("✓ Test PASÓ: /actuator/info está disponible");
+        log.info(SEPARATOR + "\n");
+    }
+
 }

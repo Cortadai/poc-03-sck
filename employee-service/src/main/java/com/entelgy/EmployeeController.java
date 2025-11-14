@@ -15,6 +15,8 @@ public class EmployeeController {
 
     private static final Logger log = LoggerFactory.getLogger(EmployeeController.class);
 
+    private final EmployeeMetrics metrics;  // ← Inyecta las métricas
+
     // Datos hardcodeados para el ejemplo (en realidad sería DB)
     private static final List<Employee> EMPLOYEES = Arrays.asList(
             new Employee("1", "Juan García", "1", "juan@example.com"),
@@ -22,16 +24,50 @@ public class EmployeeController {
             new Employee("3", "Carlos Rodríguez", "2", "carlos@example.com")
     );
 
+    public EmployeeController(EmployeeMetrics metrics) {
+        this.metrics = metrics;
+    }
+
     @GetMapping("/employees")
     public List<Employee> getAllEmployees() {
-        log.info("Obteniendo todos los empleados");
-        return EMPLOYEES;
+        log.info("📋 Obteniendo todos los empleados");
+
+        try {
+            List<Employee> employees = EMPLOYEES;
+
+            // Registrar en métricas
+            for (Employee emp : employees) {
+                metrics.recordEmployeeFetched();  // ← Cuenta cada empleado
+            }
+
+            log.info("✓ Se obtuvieron {} empleados", employees.size());
+            return employees;
+
+        } catch (Exception e) {
+            metrics.recordError();  // ← Cuenta el error
+            log.error("✗ Error obteniendo empleados", e);
+            throw e;
+        }
+
     }
 
     @GetMapping("/employees/department/{departmentId}")
     public List<Employee> getEmployeesByDepartment(@PathVariable("departmentId") String departmentId) {
-        log.info("Obteniendo empleados del departamento: {}", departmentId);
-        return EMPLOYEES.stream()
-                .filter(e -> e.getDepartmentId().equals(departmentId)).collect(Collectors.toList());
+        log.info("📊 Obteniendo empleados del departamento: {}", departmentId);
+
+        try {
+            metrics.recordDepartmentSearch();  // ← Cuenta búsqueda
+            List<Employee> employees = EMPLOYEES.stream()
+                    .filter(e -> e.getDepartmentId().equals(departmentId)).collect(Collectors.toList());
+            log.info("✓ Se obtuvieron {} empleados", employees.size());
+            return employees;
+
+        } catch (Exception e) {
+            metrics.recordError();  // ← Cuenta el error
+            log.error("✗ Error obteniendo empleados por departamento", e);
+            throw e;
+        }
+
+
     }
 }

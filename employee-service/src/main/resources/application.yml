@@ -14,4 +14,13 @@ server:
 logging:
   level:
     root: INFO
-    com.example: DEBUG
+    com.entelgy: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
