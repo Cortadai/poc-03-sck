@@ -1,4 +1,4 @@
-package com.entelgy;
+package com.entelgy.k3s;
 
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
