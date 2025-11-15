@@ -13,10 +13,10 @@ public class Department {
     public String id;
     public String name;
     public List<Employee> employees;
+    public String message;
 
     public Department(String id, String name) {
         this.id = id;
         this.name = name;
     }
-
 }

@@ -1,0 +1,37 @@
+# ==========================================
+# DEPARTMENT SERVICE - Perfil LOCAL
+# Desarrollo en tu máquina SIN Kubernetes
+# ==========================================
+
+server:
+  port: 8082  # Puerto para desarrollo local
+
+# ==========================================
+# Kubernetes DESHABILITADO
+# ==========================================
+spring:
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: false  # ❌ NO usar Service Discovery
+      config:
+        enabled: false  # ❌ NO usar ConfigMaps
+
+    # OpenFeign - URL directa a localhost
+    openfeign:
+      client:
+        config:
+          employee:  # Nombre del @FeignClient
+            url: http://localhost:8081  # 👈 Employee en localhost:8081
+            connectTimeout: 5000
+            readTimeout: 5000
+            loggerLevel: full
+
+# ==========================================
+# Actuator - Todos los endpoints para debug
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"  # Todos los endpoints en local

@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: employee
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+      config:
+        enabled: true
+
+server:
+  port: 8081
+
+logging:
+  level:
+    root: INFO
+    com.entelgy: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always

@@ -1,17 +1,59 @@
+# ==========================================
+# DEPARTMENT SERVICE - Configuración Común
+# Se aplica a todos los perfiles
+# ==========================================
+
 spring:
   application:
-    name: department
-  cloud:
-    kubernetes:
-      discovery:
-        enabled: true
-      config:
-        enabled: true
+    name: department  # Nombre del servicio
 
-server:
-  port: 8080
+# ==========================================
+# Circuit Breaker - Configuración común
+# ==========================================
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 50
+        eventConsumerBufferSize: 10
+    instances:
+      employee-service:
+        baseConfig: default
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 6
+        minimumNumberOfCalls: 4
+        failureRateThreshold: 50
 
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 3s
+    instances:
+      employee-service:
+        timeoutDuration: 2s
+
+# ==========================================
+# Logging común
+# ==========================================
 logging:
   level:
     root: INFO
-    com.example: DEBUG
+    com.entelgy: DEBUG
+    io.github.resilience4j: DEBUG
+
+# ==========================================
+# Management común
+# ==========================================
+management:
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true

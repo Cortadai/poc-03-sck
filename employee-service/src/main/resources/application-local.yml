@@ -1,0 +1,27 @@
+# ==========================================
+# EMPLOYEE SERVICE - Perfil LOCAL
+# Para desarrollo en tu máquina SIN Kubernetes
+# ==========================================
+
+server:
+  port: 8081  # Puerto original
+
+# ==========================================
+# Kubernetes DESHABILITADO
+# ==========================================
+spring:
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: false  # ❌ NO usar Service Discovery
+      config:
+        enabled: false  # ❌ NO usar ConfigMaps
+
+# ==========================================
+# Actuator - Todos los endpoints para debug
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"  # Exponer todos los endpoints

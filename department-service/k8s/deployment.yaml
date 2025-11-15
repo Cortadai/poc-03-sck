@@ -3,8 +3,11 @@ kind: Deployment
 metadata:
   name: department
   namespace: default
+  labels:
+    app: department
+    version: v1
 spec:
-  replicas: 1
+  replicas: 2  # 2 réplicas para alta disponibilidad
   selector:
     matchLabels:
       app: department
@@ -12,22 +15,58 @@ spec:
     metadata:
       labels:
         app: department
+        version: v1
     spec:
-      serviceAccountName: spring-cloud-kubernetes
+      serviceAccountName: spring-cloud-kubernetes  # ✅ Compartido con Employee
       containers:
         - name: department
           image: department-service:latest
-          imagePullPolicy: Never
+          imagePullPolicy: Never  # Para Minikube
           ports:
-            - containerPort: 8080
+            - name: http
+              containerPort: 8082  # ✅ Puerto correcto
+              protocol: TCP
+
+          # ==========================================
+          # Variables de entorno
+          # ==========================================
           env:
-            - name: SPRING_CLOUD_KUBERNETES_SECRETS_ENABLEAPI
-              value: "true"
-            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
-              value: "true"
+            - name: SPRING_PROFILES_ACTIVE
+              value: "local-k8s"  # 👈 Activa perfil de K8s
+            - name: JAVA_OPTS
+              value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+          # ==========================================
+          # Recursos
+          # ==========================================
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+
+          # ==========================================
+          # Liveness Probe
+          # ==========================================
           livenessProbe:
             httpGet:
-              path: /actuator/health
-              port: 8080
-            initialDelaySeconds: 30
+              path: /actuator/health/liveness
+              port: 8082  # ✅ Puerto correcto
+            initialDelaySeconds: 60
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # ==========================================
+          # Readiness Probe
+          # ==========================================
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8082  # ✅ Puerto correcto
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

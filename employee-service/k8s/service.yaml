@@ -6,10 +6,12 @@ metadata:
   labels:
     app: employee
 spec:
-  type: ClusterIP # solo interno, para que Department lo llame
+  type: ClusterIP  # ✅ Solo interno (correcto para comunicación entre servicios)
   selector:
     app: employee
   ports:
-    - port: 8080
-      targetPort: 8080
-      name: http
+    - name: http
+      port: 8081        # ✅ Puerto del servicio (lo que otros llaman)
+      targetPort: 8081  # ✅ Puerto del contenedor (donde escucha la app)
+      protocol: TCP
+  sessionAffinity: None  # Round-robin entre pods

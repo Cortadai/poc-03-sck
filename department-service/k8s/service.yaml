@@ -6,11 +6,12 @@ metadata:
   labels:
     app: department
 spec:
-  type: NodePort # acceso externo desde el host
+  type: NodePort  # ✅ NodePort para acceso externo desde tu máquina
   selector:
     app: department
   ports:
-    - port: 8080
-      targetPort: 8080
-      nodePort: 30080
-      name: http
+    - name: http
+      port: 8082        # ✅ Puerto del servicio
+      targetPort: 8082  # ✅ Puerto del contenedor
+      nodePort: 30082   # ✅ Puerto externo (30082 en vez de 30080)
+      protocol: TCP

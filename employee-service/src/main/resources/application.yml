@@ -1,26 +1,24 @@
+# ==========================================
+# EMPLOYEE SERVICE - Configuración Común
+# Se aplica tanto a 'local' como a 'local-k8s'
+# ==========================================
+
 spring:
   application:
-    name: employee
-  cloud:
-    kubernetes:
-      discovery:
-        enabled: true
-      config:
-        enabled: true
+    name: employee  # Nombre del servicio (NO cambia)
 
-server:
-  port: 8080
-
+# ==========================================
+# Logging común
+# ==========================================
 logging:
   level:
     root: INFO
     com.entelgy: DEBUG
 
+# ==========================================
+# Management/Actuator común
+# ==========================================
 management:
-  endpoints:
-    web:
-      exposure:
-        include: "*"
   endpoint:
     health:
       show-details: always
