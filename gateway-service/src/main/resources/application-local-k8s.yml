@@ -1,0 +1,44 @@
+  # ==========================================
+  # GATEWAY - Perfil LOCAL-K8S
+  # Para despliegue en Minikube
+  # ==========================================
+
+  server:
+    port: 8080  # Mismo puerto (dentro del pod)
+
+  # ==========================================
+  # Kubernetes HABILITADO
+  # ==========================================
+  spring:
+    cloud:
+      kubernetes:
+        discovery:
+          enabled: true  # ✅ Usar Service Discovery de K8s
+        config:
+          enabled: true  # ✅ Leer ConfigMaps si existen
+
+      # Gateway - Routing vía Service Discovery
+      gateway:
+        server:
+          webmvc:
+            routes:
+              # Employee Service
+              - id: employee-service
+                uri: lb://employee  # Load Balancer vía Service Discovery
+                predicates:
+                  - Path=/employees/**
+
+              # Department Service
+              - id: department-service
+                uri: lb://department
+                predicates:
+                  - Path=/departments/**
+
+  # ==========================================
+  # Actuator - Endpoints para K8s
+  # ==========================================
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health,info,prometheus,gateway  # Solo lo necesario en K8s

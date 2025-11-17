@@ -13,6 +13,7 @@
         <module>service</module>
         <module>employee-service</module>
         <module>department-service</module>
+        <module>gateway-service</module>
     </modules>
 
     <properties>

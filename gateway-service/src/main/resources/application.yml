@@ -1,0 +1,25 @@
+# ==========================================
+# SPRING CLOUD GATEWAY - Configuración Común
+# Se aplica tanto a 'local' como a 'local-k8s'
+# ==========================================
+
+spring:
+  application:
+    name: gateway  # Nombre del servicio (NO cambia)
+
+# ==========================================
+# Logging común
+# ==========================================
+logging:
+  level:
+    root: INFO
+    com.entelgy: DEBUG
+    org.springframework.cloud.gateway: DEBUG
+
+# ==========================================
+# Management/Actuator común
+# ==========================================
+management:
+  endpoint:
+    health:
+      show-details: always

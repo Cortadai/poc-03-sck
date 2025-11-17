@@ -1,0 +1,44 @@
+  # ==========================================
+  # GATEWAY - Perfil LOCAL
+  # Desarrollo en tu máquina SIN Kubernetes
+  # ==========================================
+
+  server:
+    port: 8080  # Puerto del gateway
+
+  # ==========================================
+  # Kubernetes DESHABILITADO
+  # ==========================================
+  spring:
+    cloud:
+      kubernetes:
+        discovery:
+          enabled: false  # ❌ NO usar Service Discovery
+        config:
+          enabled: false  # ❌ NO usar ConfigMaps
+
+      # Gateway - Routing manual a localhost
+      gateway:
+        server:
+          webmvc:
+            routes:
+              # Employee Service
+              - id: employee-service
+                uri: http://localhost:8081
+                predicates:
+                  - Path=/employees/**
+
+              # Department Service
+              - id: department-service
+                uri: http://localhost:8082
+                predicates:
+                  - Path=/departments/**
+
+  # ==========================================
+  # Actuator - Todos los endpoints para debug
+  # ==========================================
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: "*"  # Exponer todos los endpoints
