@@ -35,10 +35,23 @@ spring:
             loggerLevel: full
 
 # ==========================================
-# Actuator - Todos los endpoints para debug
+# Management/Actuator - Todos los endpoints para debug
 # ==========================================
 management:
   endpoints:
     web:
       exposure:
-        include: "*"  # Todos los endpoints en local
+        include: "*"  # Exponer todos los endpoints
+  tracing:
+    sampling:
+      probability: 1.0  # 100% en desarrollo
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+
+# ==========================================
+# Logging
+# ==========================================
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

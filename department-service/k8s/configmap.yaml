@@ -54,3 +54,10 @@ data:
           enabled: true
         readinessState:
           enabled: true
+      # ✅ AÑADIDO: Configuración de Zipkin tracing
+      tracing:
+        sampling:
+          probability: 1.0  # 100% sampling en desarrollo
+      zipkin:
+        tracing:
+          endpoint: http://zipkin:9411/api/v2/spans

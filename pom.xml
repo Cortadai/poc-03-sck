@@ -21,10 +21,11 @@
         <spring-boot.version>3.5.7</spring-boot.version>
         <spring-cloud.version>2025.0.0</spring-cloud.version>
         <fabric8.version>7.1.0</fabric8.version>
-        <!-- ✨ ENCODING UTF-8 para emojis -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.compiler.encoding>UTF-8</maven.compiler.encoding>
+        <micrometer-tracing.version>1.4.4</micrometer-tracing.version>
+        <zipkin-reporter.version>3.4.2</zipkin-reporter.version>
     </properties>
 
     <dependencyManagement>
@@ -53,6 +54,22 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- BOM de Micrometer Tracing  -->
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-tracing-bom</artifactId>
+                <version>${micrometer-tracing.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- BOM de Zipkin Reporter  -->
+            <dependency>
+                <groupId>io.zipkin.reporter2</groupId>
+                <artifactId>zipkin-reporter-bom</artifactId>
+                <version>${zipkin-reporter.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -74,7 +91,7 @@
                     </configuration>
                 </plugin>
 
-                <!-- ✨ Maven Surefire Plugin (para tests) -->
+                <!-- Maven Surefire Plugin (para tests) -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
