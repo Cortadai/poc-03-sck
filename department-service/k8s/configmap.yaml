@@ -13,18 +13,18 @@ data:
     # ==========================================
     
     server:
-      port: 8082  # Puerto correcto
+      port: 8082
     
     spring:
       cloud:
         kubernetes:
           discovery:
             enabled: true
-            all-namespaces: false
+            all-namespaces: false  # Solo namespace 'default'
           config:
             enabled: true
           reload:
-            enabled: true
+            enabled: true  # Recarga automática si cambia ConfigMap
             mode: event
             strategy: refresh
     
@@ -33,7 +33,6 @@ data:
       level:
         root: INFO
         com.entelgy: DEBUG
-        io.github.resilience4j: DEBUG
         org.springframework.cloud.kubernetes: DEBUG
       pattern:
         console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] [%thread] %-5level %logger{36} - %msg%n"
@@ -43,7 +42,7 @@ data:
       endpoints:
         web:
           exposure:
-            include: health,info,prometheus,circuitbreakers,circuitbreakerevents
+            include: "*"
           base-path: /actuator
       endpoint:
         health:
@@ -54,6 +53,4 @@ data:
         livenessState:
           enabled: true
         readinessState:
-          enabled: true
-        circuitbreakers:
           enabled: true

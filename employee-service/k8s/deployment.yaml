@@ -17,7 +17,7 @@ spec:
         app: employee
         version: v1
     spec:
-      serviceAccountName: spring-cloud-kubernetes  # ✅ Compartido con Department
+      serviceAccountName: spring-cloud-kubernetes
       containers:
         - name: employee
           image: employee-service:latest
@@ -26,11 +26,21 @@ spec:
             - name: http
               containerPort: 8081
               protocol: TCP
+
+          # ==========================================
+          # Variables de entorno
+          # ==========================================
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "local-k8s"
+            - name: SPRING_CONFIG_LOCATION
+              value: "classpath:/application.yml,classpath:/application-local-k8s.yml,file:/config/application.yml"
             - name: JAVA_OPTS
               value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+          # ==========================================
+          # Recursos
+          # ==========================================
           resources:
             requests:
               memory: "512Mi"
@@ -38,6 +48,10 @@ spec:
             limits:
               memory: "1Gi"
               cpu: "1000m"
+
+          # ==========================================
+          # Liveness Probe
+          # ==========================================
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -46,6 +60,10 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
+
+          # ==========================================
+          # Readiness Probe
+          # ==========================================
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -54,3 +72,19 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 3
+
+          # ==========================================
+          # Montaje del ConfigMap
+          # ==========================================
+          volumeMounts:
+            - name: config-volume
+              mountPath: /config
+              readOnly: true
+
+      # ==========================================
+      # Volúmenes
+      # ==========================================
+      volumes:
+        - name: config-volume
+          configMap:
+            name: employee-config

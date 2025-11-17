@@ -1,74 +1,76 @@
-  apiVersion: v1
-  kind: ConfigMap
-  metadata:
-    name: gateway-config
-    namespace: default
-    labels:
-      app: gateway
-  data:
-    application.yml: |
-      # ==========================================
-      # Gateway Service - Configuración K8s
-      # Se carga ADEMÁS de application.yml base
-      # ==========================================
-      
-      server:
-        port: 8080  # Puerto del gateway
-      
-      spring:
-        cloud:
-          kubernetes:
-            discovery:
-              enabled: true
-              all-namespaces: false
-            config:
-              enabled: true
-            reload:
-              enabled: true
-              mode: event
-              strategy: refresh
-          
-          # Gateway - Routing con Service Discovery
-          gateway:
-            server:
-              webmvc:
-                routes:
-                  # Employee Service
-                  - id: employee-service
-                    uri: lb://employee
-                    predicates:
-                      - Path=/employees/**
-                  
-                  # Department Service
-                  - id: department-service
-                    uri: lb://department
-                    predicates:
-                      - Path=/departments/**
-      
-      # Logging para K8s
-      logging:
-        level:
-          root: INFO
-          com.entelgy: DEBUG
-          org.springframework.cloud.gateway: DEBUG
-          org.springframework.cloud.kubernetes: DEBUG
-        pattern:
-          console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [gateway] [%thread] %-5level %logger{36} - %msg%n"
-      
-      # Actuator endpoints para K8s
-      management:
-        endpoints:
-          web:
-            exposure:
-              include: health,info,prometheus,gateway
-            base-path: /actuator
-        endpoint:
-          health:
-            probes:
-              enabled: true
-            show-details: always
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: default
+  labels:
+    app: gateway
+data:
+  application.yml: |
+    # ==========================================
+    # Gateway Service - Configuración K8s
+    # Se carga ADEMÁS de application.yml base
+    # ==========================================
+    
+    server:
+      port: 8080
+    
+    spring:
+      cloud:
+        kubernetes:
+          discovery:
+            enabled: true
+            all-namespaces: false  # Solo namespace 'default'
+          config:
+            enabled: true
+          reload:
+            enabled: true  # Recarga automática si cambia ConfigMap
+            mode: event
+            strategy: refresh
+        
+        # Gateway - Routing con Service Discovery
+        gateway:
+          server:
+            webmvc:
+              routes:
+                # Employee Service
+                - id: employee-service
+                  uri: lb://employee
+                  predicates:
+                    - Path=/employees/**
+                
+                # Department Service
+                - id: department-service
+                  uri: lb://department
+                  predicates:
+                    - Path=/departments/**
+    
+    # Logging para K8s
+    logging:
+      level:
+        root: INFO
+        com.entelgy: DEBUG
+        org.springframework.cloud.gateway: DEBUG
+        org.springframework.cloud.kubernetes: DEBUG
+      pattern:
+        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [gateway] [%thread] %-5level %logger{36} - %msg%n"
+    
+    # Actuator endpoints para K8s
+    management:
+      endpoints:
+        web:
+          exposure:
+            include: "*"
+          base-path: /actuator
+      endpoint:
         health:
-          livenessState:
+          probes:
             enabled: true
-          readinessState:
-            enabled: true
+          show-details: always
+        gateway:  # ✅ CRÍTICO - Sin esto no funciona /actuator/gateway/routes
+          enabled: true
+      health:
+        livenessState:
+          enabled: true
+        readinessState:
+          enabled: true

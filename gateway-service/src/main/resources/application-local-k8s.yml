@@ -1,44 +1,31 @@
-  # ==========================================
-  # GATEWAY - Perfil LOCAL-K8S
-  # Para despliegue en Minikube
-  # ==========================================
+# ==========================================
+# GATEWAY - Perfil LOCAL-K8S
+# Para despliegue en Minikube
+# ==========================================
+# FILOSOFÍA: Solo ACTIVA features de K8s
+# La configuración REAL está en ConfigMap
+# ==========================================
 
-  server:
-    port: 8080  # Mismo puerto (dentro del pod)
+server:
+  port: 8080
 
-  # ==========================================
-  # Kubernetes HABILITADO
-  # ==========================================
-  spring:
-    cloud:
-      kubernetes:
-        discovery:
-          enabled: true  # ✅ Usar Service Discovery de K8s
-        config:
-          enabled: true  # ✅ Leer ConfigMaps si existen
+# ==========================================
+# Kubernetes - ACTIVACIÓN únicamente
+# ==========================================
+spring:
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true  # ✅ Activa Service Discovery
+      config:
+        enabled: true  # ✅ Activa lectura de ConfigMaps
 
-      # Gateway - Routing vía Service Discovery
-      gateway:
-        server:
-          webmvc:
-            routes:
-              # Employee Service
-              - id: employee-service
-                uri: lb://employee  # Load Balancer vía Service Discovery
-                predicates:
-                  - Path=/employees/**
-
-              # Department Service
-              - id: department-service
-                uri: lb://department
-                predicates:
-                  - Path=/departments/**
-
-  # ==========================================
-  # Actuator - Endpoints para K8s
-  # ==========================================
-  management:
-    endpoints:
-      web:
-        exposure:
-          include: health,info,prometheus,gateway  # Solo lo necesario en K8s
+# ==========================================
+# Actuator - Configuración base
+# El resto se sobreescribe en ConfigMap
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"  # Permisivo en K8s

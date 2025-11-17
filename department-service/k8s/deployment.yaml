@@ -7,7 +7,7 @@ metadata:
     app: department
     version: v1
 spec:
-  replicas: 2  # 2 réplicas para alta disponibilidad
+  replicas: 2
   selector:
     matchLabels:
       app: department
@@ -17,14 +17,14 @@ spec:
         app: department
         version: v1
     spec:
-      serviceAccountName: spring-cloud-kubernetes  # ✅ Compartido con Employee
+      serviceAccountName: spring-cloud-kubernetes
       containers:
         - name: department
           image: department-service:latest
-          imagePullPolicy: Never  # Para Minikube
+          imagePullPolicy: Never
           ports:
             - name: http
-              containerPort: 8082  # ✅ Puerto correcto
+              containerPort: 8082
               protocol: TCP
 
           # ==========================================
@@ -32,7 +32,9 @@ spec:
           # ==========================================
           env:
             - name: SPRING_PROFILES_ACTIVE
-              value: "local-k8s"  # 👈 Activa perfil de K8s
+              value: "local-k8s"
+            - name: SPRING_CONFIG_LOCATION
+              value: "classpath:/application.yml,classpath:/application-local-k8s.yml,file:/config/application.yml"
             - name: JAVA_OPTS
               value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
             - name: JWT_SECRET
@@ -63,7 +65,7 @@ spec:
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 8082  # ✅ Puerto correcto
+              port: 8082
             initialDelaySeconds: 60
             periodSeconds: 10
             timeoutSeconds: 3
@@ -75,8 +77,24 @@ spec:
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 8082  # ✅ Puerto correcto
+              port: 8082
             initialDelaySeconds: 30
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 3
+
+          # ==========================================
+          # Montaje del ConfigMap
+          # ==========================================
+          volumeMounts:
+            - name: config-volume
+              mountPath: /config
+              readOnly: true
+
+      # ==========================================
+      # Volúmenes
+      # ==========================================
+      volumes:
+        - name: config-volume
+          configMap:
+            name: department-config

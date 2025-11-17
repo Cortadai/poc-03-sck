@@ -1,64 +1,31 @@
 # ==========================================
-# DEPARTMENT SERVICE - Perfil LOCAL-K8S
+# DEPARTMENT - Perfil LOCAL-K8S
 # Para despliegue en Minikube
+# ==========================================
+# FILOSOFÍA: Solo ACTIVA features de K8s
+# La configuración REAL está en ConfigMap
 # ==========================================
 
 server:
-  port: 8082  # Puerto dentro del pod
+  port: 8082
 
 # ==========================================
-# Kubernetes HABILITADO
+# Kubernetes - ACTIVACIÓN únicamente
 # ==========================================
 spring:
   cloud:
     kubernetes:
       discovery:
-        enabled: true  # ✅ Service Discovery habilitado
-        all-namespaces: false
+        enabled: true  # ✅ Activa Service Discovery
       config:
-        enabled: true  # ✅ Leer ConfigMaps
-      reload:
-        enabled: true
-        mode: event
-        strategy: refresh
-      loadbalancer:
-        enabled: true
-        mode: SERVICE
-
-    # OpenFeign - SIN URL (se resuelve por Service Discovery)
-    openfeign:
-      client:
-        config:
-          employee:  # Nombre del @FeignClient
-            # ❌ NO poner URL aquí - Kubernetes lo resuelve automáticamente
-            # employee -> employee.default.svc.cluster.local:8081
-            connectTimeout: 5000
-            readTimeout: 5000
-            loggerLevel: basic  # Menos verboso en K8s
+        enabled: true  # ✅ Activa lectura de ConfigMaps
 
 # ==========================================
-# Actuator - Solo endpoints necesarios
+# Actuator - Configuración base
+# El resto se sobreescribe en ConfigMap
 # ==========================================
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,circuitbreakers,circuitbreakerevents
-      base-path: /actuator
-  endpoint:
-    health:
-      probes:
-        enabled: true  # Para liveness/readiness
-
-# ==========================================
-# Logging para Kubernetes
-# ==========================================
-logging:
-  level:
-    root: INFO
-    com.entelgy: DEBUG
-    io.github.resilience4j: DEBUG
-    org.springframework.cloud.kubernetes: DEBUG
-    feign: INFO
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] [%thread] %-5level %logger{36} - %msg%n"
+        include: "*"

@@ -13,22 +13,22 @@ data:
     # ==========================================
     
     server:
-      port: 8081  # Puerto correcto
+      port: 8081
     
     spring:
       cloud:
         kubernetes:
           discovery:
             enabled: true
-            all-namespaces: false  # Solo en namespace 'default'
+            all-namespaces: false  # Solo namespace 'default'
           config:
             enabled: true
           reload:
-            enabled: true  # Recarga automática si cambia el ConfigMap
+            enabled: true  # Recarga automática si cambia ConfigMap
             mode: event
             strategy: refresh
     
-    # Logging para K8s (JSON format opcional)
+    # Logging para K8s
     logging:
       level:
         root: INFO
@@ -42,12 +42,12 @@ data:
       endpoints:
         web:
           exposure:
-            include: health,info,prometheus
+            include: "*"
           base-path: /actuator
       endpoint:
         health:
           probes:
-            enabled: true  # Para liveness/readiness
+            enabled: true
           show-details: always
       health:
         livenessState:
