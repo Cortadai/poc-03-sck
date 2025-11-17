@@ -1,0 +1,72 @@
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: gateway
+    namespace: default
+    labels:
+      app: gateway
+      version: v1
+  spec:
+    replicas: 2  # 2 réplicas para alta disponibilidad
+    selector:
+      matchLabels:
+        app: gateway
+    template:
+      metadata:
+        labels:
+          app: gateway
+          version: v1
+      spec:
+        serviceAccountName: spring-cloud-kubernetes  # ✅ Compartido con Employee y Department
+        containers:
+          - name: gateway
+            image: gateway-service:latest
+            imagePullPolicy: Never  # Para Minikube
+            ports:
+              - name: http
+                containerPort: 8080  # ✅ Puerto del gateway
+                protocol: TCP
+
+            # ==========================================
+            # Variables de entorno
+            # ==========================================
+            env:
+              - name: SPRING_PROFILES_ACTIVE
+                value: "local-k8s"  # 👈 Activa perfil de K8s
+              - name: JAVA_OPTS
+                value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+            # ==========================================
+            # Recursos
+            # ==========================================
+            resources:
+              requests:
+                memory: "512Mi"
+                cpu: "500m"
+              limits:
+                memory: "1Gi"
+                cpu: "1000m"
+
+            # ==========================================
+            # Liveness Probe
+            # ==========================================
+            livenessProbe:
+              httpGet:
+                path: /actuator/health/liveness
+                port: 8080  # ✅ Puerto del gateway
+              initialDelaySeconds: 60
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 3
+
+            # ==========================================
+            # Readiness Probe
+            # ==========================================
+            readinessProbe:
+              httpGet:
+                path: /actuator/health/readiness
+                port: 8080  # ✅ Puerto del gateway
+              initialDelaySeconds: 30
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 3
