@@ -1,5 +1,7 @@
 package com.entelgy;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @RestController
+@Tag(name = "Employee", description = "API de gestión de empleados")
 public class EmployeeController {
 
     private static final Logger log = LoggerFactory.getLogger(EmployeeController.class);
@@ -31,6 +34,7 @@ public class EmployeeController {
         this.metrics = metrics;
     }
 
+    @Operation(summary = "Obtener todos los empleados", description = "Devuelve la lista completa de empleados")
     @GetMapping("/employees")
     public List<Employee> getAllEmployees() {
         log.info("📋 Obteniendo todos los empleados");
@@ -54,6 +58,7 @@ public class EmployeeController {
 
     }
 
+    @Operation(summary = "Obtener empleados por departamento", description = "Devuelve los empleados de un departamento específico")
     @GetMapping("/employees/department/{departmentId}")
     public List<Employee> getEmployeesByDepartment(@PathVariable("departmentId") String departmentId) {
         log.info("📊 Obteniendo empleados del departamento: {}", departmentId);
@@ -70,7 +75,5 @@ public class EmployeeController {
             log.error("✗ Error obteniendo empleados por departamento", e);
             throw e;
         }
-
-
     }
 }

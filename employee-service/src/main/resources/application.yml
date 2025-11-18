@@ -22,3 +22,26 @@ management:
   endpoint:
     health:
       show-details: always
+
+# ==========================================
+# OpenAPI/Swagger Documentation
+# ==========================================
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    tags-sorter: alpha
+    operations-sorter: alpha
+    doc-expansion: none
+    display-request-duration: true
+  show-actuator: false
+
+  info:
+    title: Employee Service API
+    description: API para gestión de empleados
+    version: 1.0.0
+    contact:
+      name: POC-03-SCK
