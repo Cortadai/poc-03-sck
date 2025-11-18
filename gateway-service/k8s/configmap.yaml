@@ -38,12 +38,16 @@ data:
                   uri: lb://employee
                   predicates:
                     - Path=/employees/**
-                
                 # Department Service
                 - id: department-service
                   uri: lb://department
                   predicates:
                     - Path=/departments/**
+                # Organization Service
+                - id: organization-service
+                  uri: lb://organization
+                  predicates:
+                    - Path=/organizations/**
     
     # Logging para K8s
     logging:

@@ -10,11 +10,11 @@
     <description>Proyecto padre (aggregator) para módulos hijos</description>
 
     <modules>
-        <module>service</module>
+        <module>admin-service</module>
+        <module>gateway-service</module>
         <module>employee-service</module>
         <module>department-service</module>
         <module>organization-service</module>
-        <module>gateway-service</module>
     </modules>
 
     <properties>

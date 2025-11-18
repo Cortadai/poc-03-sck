@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: organization
+  namespace: default
+  labels:
+    app: organization
+    spring-boot: "true"
+spec:
+  type: ClusterIP  # ✅ Solo acceso interno (a través del Gateway)
+  selector:
+    app: organization
+  ports:
+    - name: http
+      port: 8083        # ✅ Puerto del servicio
+      targetPort: 8083  # ✅ Puerto del contenedor
+      protocol: TCP
+  sessionAffinity: None  # Round-robin entre pods

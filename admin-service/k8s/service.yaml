@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin
+  namespace: default
+  labels:
+    app: admin
+spec:
+  type: NodePort  # ✅ NodePort para acceso externo desde tu máquina
+  selector:
+    app: admin
+  ports:
+    - name: http
+      port: 9090        # ✅ Puerto del servicio
+      targetPort: 9090  # ✅ Puerto del contenedor
+      nodePort: 30090   # ✅ Puerto externo (30090 para el admin)
+      protocol: TCP

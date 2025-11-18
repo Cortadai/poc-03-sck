@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin
+  namespace: default
+  labels:
+    app: admin
+    version: v1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: admin
+  template:
+    metadata:
+      labels:
+        app: admin
+        version: v1
+    spec:
+      serviceAccountName: spring-cloud-kubernetes
+      containers:
+        - name: admin
+          image: admin-service:latest
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 9090
+              protocol: TCP
+
+          # ==========================================
+          # Variables de entorno
+          # ==========================================
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: "local-k8s"
+            - name: SPRING_CONFIG_LOCATION
+              value: "classpath:/application.yml,classpath:/application-local-k8s.yml,file:/config/application.yml"
+            - name: JAVA_OPTS
+              value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: JWT_SECRET
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: API_KEY
+
+          # ==========================================
+          # Recursos
+          # ==========================================
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+
+          # ==========================================
+          # Liveness Probe
+          # ==========================================
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 9090
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # ==========================================
+          # Readiness Probe
+          # ==========================================
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 9090
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # ==========================================
+          # Montaje del ConfigMap
+          # ==========================================
+          volumeMounts:
+            - name: config-volume
+              mountPath: /config
+              readOnly: true
+
+      # ==========================================
+      # Volúmenes
+      # ==========================================
+      volumes:
+        - name: config-volume
+          configMap:
+            name: admin-config

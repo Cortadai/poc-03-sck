@@ -1,0 +1,28 @@
+# ==========================================
+# ADMIN SERVICE - Perfil LOCAL
+# Desarrollo en tu máquina SIN Kubernetes
+# ==========================================
+
+server:
+  port: 9090  # Puerto para desarrollo local
+
+
+# ==========================================
+# Kubernetes DESHABILITADO
+# ==========================================
+spring:
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: false  # ❌ NO usar Service Discovery
+      config:
+        enabled: false  # ❌ NO usar ConfigMaps
+
+# ==========================================
+# Management/Actuator - Todos los endpoints para debug
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"  # Exponer todos los endpoints

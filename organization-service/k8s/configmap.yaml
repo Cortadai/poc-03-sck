@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: organization-config
+  namespace: default
+  labels:
+    app: organization
+data:
+  application.yml: |
+    # ==========================================
+    # Organization Service - Configuración K8s
+    # Se carga ADEMÁS de application.yml base
+    # ==========================================
+    
+    server:
+      port: 8083
+    
+    spring:
+      cloud:
+        kubernetes:
+          discovery:
+            enabled: true
+            all-namespaces: false  # Solo namespace 'default'
+          config:
+            enabled: true
+          reload:
+            enabled: true  # Recarga automática si cambia ConfigMap
+            mode: event
+            strategy: refresh
+    
+    # Logging para K8s
+    logging:
+      level:
+        root: INFO
+        com.entelgy: DEBUG
+        org.springframework.cloud.kubernetes: DEBUG
+      pattern:
+        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [organization] [%thread] %-5level %logger{36} - %msg%n"
+    
+    # Actuator endpoints para K8s
+    management:
+      endpoints:
+        web:
+          exposure:
+            include: "*"
+          base-path: /actuator
+      endpoint:
+        health:
+          probes:
+            enabled: true
+          show-details: always
+      health:
+        livenessState:
+          enabled: true
+        readinessState:
+          enabled: true
+      # ✅ Configuración de Zipkin tracing
+      tracing:
+        sampling:
+          probability: 1.0  # 100% sampling en desarrollo
+      zipkin:
+        tracing:
+          endpoint: http://zipkin:9411/api/v2/spans

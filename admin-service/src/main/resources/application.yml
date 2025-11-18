@@ -1,0 +1,23 @@
+# ==========================================
+# ADMIN SERVICE - Configuración Común
+# Se aplica a todos los perfiles
+# ==========================================
+
+spring:
+  application:
+    name: admin  # Nombre del servicio
+
+# ==========================================
+# Logging común
+# ==========================================
+logging:
+  level:
+    root: INFO
+
+# ==========================================
+# Management común
+# ==========================================
+management:
+  endpoint:
+    health:
+      show-details: always

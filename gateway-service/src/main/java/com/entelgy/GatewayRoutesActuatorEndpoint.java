@@ -1,6 +1,5 @@
 package com.entelgy;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,6 +41,20 @@ public class GatewayRoutesActuatorEndpoint {
                 "discovery", "kubernetes"
         ));
         routes.add(departmentRoute);
+
+        // Organization Service Route ← AÑADIR ESTO
+        Map<String, Object> organizationRoute = new HashMap<>();
+        organizationRoute.put("route_id", "organization-service");
+        organizationRoute.put("uri", "lb://organization");
+        organizationRoute.put("predicate", "Path: /organizations/**");
+        organizationRoute.put("filters", Collections.emptyList());
+        organizationRoute.put("order", 2);
+        organizationRoute.put("metadata", Map.of(
+                "service", "organization",
+                "namespace", "default",
+                "discovery", "kubernetes"
+        ));
+        routes.add(organizationRoute);
 
         return routes;
     }

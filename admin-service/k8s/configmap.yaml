@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: admin-config
+  namespace: default
+  labels:
+    app: admin
+data:
+  application.yml: |
+    # ==========================================
+    # Admin Service - Configuración K8s
+    # Se carga ADEMÁS de application.yml base
+    # ==========================================
+    
+    server:
+      port: 9090
+    
+    spring:
+      cloud:
+        kubernetes:
+          discovery:
+            enabled: true
+            all-namespaces: false  # Solo namespace 'default'
+            service-labels:
+              spring-boot: "true"
+          config:
+            enabled: true
+          reload:
+            enabled: true  # Recarga automática si cambia ConfigMap
+            mode: event
+            strategy: refresh
+    
+    # Logging para K8s
+    logging:
+      level:
+        root: INFO
+        org.springframework.cloud.kubernetes: DEBUG
+      pattern:
+        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [admin] [%thread] %-5level %logger{36} - %msg%n"
+    
+    # Actuator endpoints para K8s
+    management:
+      endpoints:
+        web:
+          exposure:
+            include: "*"
+          base-path: /actuator
+      endpoint:
+        health:
+          probes:
+            enabled: true
+          show-details: always
+      health:
+        livenessState:
+          enabled: true
+        readinessState:
+          enabled: true

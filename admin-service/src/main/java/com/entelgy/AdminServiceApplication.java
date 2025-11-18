@@ -1,15 +1,17 @@
 package com.entelgy;
 
+import de.codecentric.boot.admin.server.config.EnableAdminServer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
 @SpringBootApplication
+@EnableAdminServer
 @EnableDiscoveryClient
-public class Poc03SckApplication {
+public class AdminServiceApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(Poc03SckApplication.class, args);
+        SpringApplication.run(AdminServiceApplication.class, args);
     }
 
 }
