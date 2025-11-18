@@ -53,4 +53,4 @@ management:
 # ==========================================
 logging:
   pattern:
-    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    level: "%d{HH:mm:ss.SSS} %-5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}] [%thread]"
