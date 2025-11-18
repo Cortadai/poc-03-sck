@@ -1,5 +1,6 @@
 package com.entelgy.k3s;
 
+import com.entelgy.employee.EmployeeServiceApplication;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.client.Config;
@@ -25,12 +26,52 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * ✅ TEST K3S COMPLETO - Cluster Kubernetes REAL en Docker
  *
- * Este test ejecuta un cluster k3s real (dentro de un contenedor Docker)
- * y verifica que Spring Cloud Kubernetes funciona con un cluster verdadero
+ * Este test ejecuta un cluster k3s real dentro de un contenedor Docker
+ * usando Testcontainers. A diferencia del mock, aquí hay un Kubernetes
+ * de verdad ejecutándose.
  *
- * Tiempo estimado: 30-60 segundos (primera vez descarga imagen ~500MB)
+ * ¿QUÉ ES K3S?
+ * K3s es una distribución ligera de Kubernetes (~100MB) creada por Rancher.
+ * Incluye todo lo necesario: API server, scheduler, controller manager, etcd.
+ * Ideal para desarrollo, CI/CD y edge computing.
+ *
+ * ¿QUÉ ES TESTCONTAINERS?
+ * Librería Java que levanta contenedores Docker para tests.
+ * Gestiona automáticamente el ciclo de vida del contenedor.
+ * El test define qué contenedor necesita y Testcontainers lo arranca/detiene.
+ *
+ * DIFERENCIAS CON MOCK:
+ * - Mock: Rápido (~segundos), simula API, bueno para unitarios
+ * - K3s real: Lento (~30-60s), cluster completo, bueno para integración
+ *
+ * CUÁNDO USAR K3S REAL:
+ * - Validar comportamiento real de Kubernetes
+ * - Probar ConfigMaps, Secrets, ServiceAccounts
+ * - Tests de aceptación antes de producción
+ * - Cuando necesitas DNS de Kubernetes real
+ *
+ * REQUISITOS:
+ * - Docker instalado y corriendo
+ * - ~500MB de espacio (imagen rancher/k3s:latest)
+ * - Primera ejecución: Descarga imagen (~30s adicionales)
+ *
+ * ANOTACIONES CLAVE:
+ *
+ * @Testcontainers:
+ * - Activa la integración con Testcontainers
+ * - Gestiona automáticamente @Container
+ *
+ * @Container:
+ * - Marca un campo como contenedor a gestionar
+ * - static = Un contenedor para todos los tests de la clase
+ * - non-static = Un contenedor por test (más lento)
+ *
+ * TIEMPO ESTIMADO:
+ * - Primera vez: 30-60 segundos (descarga imagen)
+ * - Siguientes: 15-30 segundos (usa cache de Docker)
  */
 @SpringBootTest(
+        classes = EmployeeServiceApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "spring.main.cloud-platform=KUBERNETES",
@@ -51,22 +92,53 @@ public class EmployeeServiceK3sTest {
     private static final String SEPARATOR = "═".repeat(70);
 
     /**
-     * @Container hace que Testcontainers:
-     * 1. Arranque el contenedor ANTES de los tests
-     * 2. Lo detenga DESPUÉS de los tests
-     * Automático, sin que hagas nada
+     * Contenedor K3s gestionado por Testcontainers.
+     *
+     * @Container + static hace que:
+     * 1. Se arranque UNA vez antes de todos los tests
+     * 2. Se detenga después del último test
+     * 3. Se comparta entre todos los tests de la clase
+     *
+     * IMAGEN DOCKER:
+     * rancher/k3s:latest es la imagen oficial de K3s.
+     * Puedes especificar versiones: rancher/k3s:v1.28.2-k3s1
+     *
+     * PUERTOS:
+     * Testcontainers mapea automáticamente el puerto 6443 (API server)
+     * a un puerto aleatorio del host para evitar conflictos.
      */
     @Container
     static K3sContainer k3s = new K3sContainer(DockerImageName.parse("rancher/k3s:latest"));
 
+    /**
+     * Cliente Kubernetes que apunta al cluster k3s real.
+     * Se crea en @BeforeAll usando el kubeconfig del contenedor.
+     */
     static KubernetesClient client;
 
     /**
-     * Este método se ejecuta UNA VEZ antes de todos los tests
+     * Configuración del cluster K3s - Se ejecuta UNA vez antes de todos los tests.
      *
-     * ¿Por qué @BeforeAll y no @BeforeEach?
-     * Porque levantar k3s tarda 30+ segundos
-     * Queremos hacerlo UNA sola vez para todos los tests
+     * ¿POR QUÉ @BeforeAll EN VEZ DE @BeforeEach?
+     * - K3s tarda 30+ segundos en arrancar
+     * - Hacerlo por cada test sería muy lento
+     * - Los tests no modifican el cluster de forma destructiva
+     *
+     * PASOS DE CONFIGURACIÓN:
+     * 1. Obtener kubeconfig del contenedor K3s
+     * 2. Crear cliente Kubernetes apuntando al cluster
+     * 3. Verificar conectividad con el API server
+     * 4. Crear ConfigMap necesario para Spring Cloud Kubernetes
+     *
+     * PATRÓN DE RETRY CON BACKOFF:
+     * K3s puede tardar en estar listo después de arrancar el contenedor.
+     * Usamos reintentos con espera exponencial:
+     * - Intento 1: inmediato
+     * - Intento 2: espera 2s
+     * - Intento 3: espera 4s
+     * - etc.
+     *
+     * Esto es más robusto que un simple Thread.sleep fijo.
      */
     @BeforeAll
     static void setup() {
@@ -175,12 +247,20 @@ public class EmployeeServiceK3sTest {
     private MockMvc mockMvc;
 
     /**
-     * Test real contra un cluster Kubernetes verdadero
+     * TEST: Endpoint funciona con cluster Kubernetes real
      *
-     * En este test:
-     * - Spring Boot está leyendo ConfigMaps de un cluster REAL
-     * - No es un mock, es un cluster k3s verdadero
-     * - Cualquier cosa que funcione aquí funcionará en producción
+     * IMPORTANCIA DE ESTE TEST:
+     * Valida que Spring Cloud Kubernetes puede leer ConfigMaps
+     * de un cluster Kubernetes real, no simulado.
+     *
+     * Si este test pasa, tienes alta confianza de que:
+     * - El ConfigMap se creó correctamente
+     * - Spring Cloud Kubernetes lo detectó
+     * - La aplicación arrancó con la configuración externa
+     *
+     * DIFERENCIA CON MOCK:
+     * En el mock, el ConfigMap está en memoria Java.
+     * Aquí, está en etcd de K3s, accedido vía API real de Kubernetes.
      */
     @Test
     void testWithRealKubernetes() throws Exception {
@@ -200,7 +280,10 @@ public class EmployeeServiceK3sTest {
     }
 
     /**
-     * Test adicional: Verificar que podemos obtener empleados por departamento
+     * TEST: Filtrado por departamento funciona con K3s real
+     *
+     * Verifica que el endpoint GET /employees/department/{id} funciona
+     * correctamente cuando la configuración viene de un cluster real.
      */
     @Test
     void testGetEmployeesByDepartmentRealK3s() throws Exception {
@@ -219,7 +302,17 @@ public class EmployeeServiceK3sTest {
     }
 
     /**
-     * Test 5: Verificar que health endpoint está disponible y retorna UP
+     * TEST: Health endpoint retorna UP
+     *
+     * Valida que /actuator/health responde correctamente.
+     * En Kubernetes, este endpoint es usado por:
+     * - livenessProbe: ¿El pod necesita reiniciarse?
+     * - readinessProbe: ¿El pod puede recibir tráfico?
+     *
+     * IMPORTANTE:
+     * Si el health check falla, Kubernetes:
+     * - Liveness falla → Reinicia el pod
+     * - Readiness falla → Saca el pod del load balancer
      */
     @Test
     void testHealthCheckEndpoint() throws Exception {
@@ -238,7 +331,16 @@ public class EmployeeServiceK3sTest {
     }
 
     /**
-     * Test 6: Verificar que métricas están disponibles
+     * TEST: Métricas disponibles via Actuator
+     *
+     * Valida que /actuator/metrics expone las métricas de la aplicación.
+     * Estas métricas son scrapeadas por Prometheus para monitoreo.
+     *
+     * La respuesta incluye un array "names" con todas las métricas:
+     * - jvm.memory.used
+     * - http.server.requests
+     * - employees.fetched.total (custom)
+     * - etc.
      */
     @Test
     void testMetricsEndpoint() throws Exception {
@@ -257,7 +359,15 @@ public class EmployeeServiceK3sTest {
     }
 
     /**
-     * Test 7: Verificar que info endpoint muestra información de la app
+     * TEST: Info endpoint disponible
+     *
+     * Valida que /actuator/info responde correctamente.
+     * Este endpoint puede incluir:
+     * - Información del build (version, commit)
+     * - Información del ambiente
+     * - Información custom de la aplicación
+     *
+     * Útil para dashboards y debugging en producción.
      */
     @Test
     void testInfoEndpoint() throws Exception {

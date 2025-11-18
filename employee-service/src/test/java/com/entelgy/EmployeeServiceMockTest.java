@@ -1,5 +1,6 @@
 package com.entelgy;
 
+import com.entelgy.employee.EmployeeServiceApplication;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -19,10 +20,52 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * NO REQUIERE application-test.yml
- * Completa configuracion con las propiedades del @SpringBootTest
+ * 🧪 TEST CON KUBERNETES MOCK - Sin cluster real necesario
+ *
+ * Este test utiliza @EnableKubernetesMockClient de Fabric8 para simular
+ * un servidor API de Kubernetes en memoria. Es la forma más rápida de
+ * testear código que interactúa con Kubernetes.
+ *
+ * VENTAJAS DE MOCK VS CLUSTER REAL:
+ * - ⚡ Velocidad: Tests en segundos, no minutos
+ * - 🔒 Aislamiento: No afecta otros tests ni ambientes
+ * - 🎯 Control total: Puedes simular cualquier escenario
+ * - 💻 Sin dependencias: No necesita Docker ni k3s
+ *
+ * CUÁNDO USAR ESTE ENFOQUE:
+ * - Tests unitarios de integración con K8s
+ * - CI/CD donde Docker no está disponible
+ * - Desarrollo local rápido
+ *
+ * CUÁNDO USAR K3S REAL (ver EmployeeServiceK3sTest):
+ * - Validar comportamiento real del cluster
+ * - Tests de aceptación antes de producción
+ * - Probar networking y DNS de Kubernetes
+ *
+ * ANOTACIONES CLAVE:
+ *
+ * @EnableKubernetesMockClient(crud = true):
+ * - Levanta un servidor mock del API de Kubernetes
+ * - crud=true permite operaciones Create/Read/Update/Delete
+ * - Inyecta automáticamente KubernetesClient apuntando al mock
+ *
+ * @SpringBootTest con propiedades inline:
+ * - spring.main.cloud-platform=KUBERNETES → Activa modo K8s
+ * - spring.config.import=kubernetes: → Lee ConfigMaps como properties
+ * - spring.cloud.kubernetes.discovery.enabled=false → No busca servicios
+ *
+ * FLUJO DEL TEST:
+ * 1. Fabric8 levanta servidor mock en memoria
+ * 2. @BeforeEach crea ConfigMap en el mock
+ * 3. Spring Boot lee el ConfigMap como configuración
+ * 4. MockMvc envía requests al controlador
+ * 5. Se validan respuestas JSON
+ *
+ * NO REQUIERE application-test.yml porque toda la configuración
+ * está en las propiedades del @SpringBootTest.
  */
 @SpringBootTest(
+        classes = EmployeeServiceApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "server.port=0",
@@ -44,12 +87,33 @@ public class EmployeeServiceMockTest {
     private static final Logger log = LoggerFactory.getLogger(EmployeeServiceMockTest.class);
     private static final String SEPARATOR = "=".repeat(70);
 
+    /**
+     * Cliente Kubernetes inyectado por @EnableKubernetesMockClient.
+     * Apunta al servidor mock en memoria, no a un cluster real.
+     * Permite crear ConfigMaps, Services, Pods, etc. para el test.
+     */
     @Autowired
     private KubernetesClient client;
 
+    /**
+     * MockMvc para enviar requests HTTP al controlador sin levantar servidor.
+     * Más rápido que TestRestTemplate porque no usa red real.
+     */
     @Autowired
     private MockMvc mockMvc;
 
+    /**
+     * Configuración que se ejecuta ANTES de cada test.
+     *
+     * ¿Por qué @BeforeEach y no @BeforeAll?
+     * - Cada test debe empezar con estado limpio
+     * - El mock se reinicia entre tests
+     * - Garantiza aislamiento entre tests
+     *
+     * CONFIGMAP CREADO:
+     * El ConfigMap 'employee' simula el que existiría en producción.
+     * Spring Cloud Kubernetes lo lee como si fuera application.yml externo.
+     */
     @BeforeEach
     void setup() {
         log.info("\n" + SEPARATOR);
@@ -75,6 +139,18 @@ public class EmployeeServiceMockTest {
         log.info(SEPARATOR + "\n");
     }
 
+    /**
+     * TEST: Obtener todos los empleados
+     *
+     * Valida que el endpoint GET /employees:
+     * - Responde con HTTP 200 OK
+     * - Retorna una lista con el empleado esperado
+     * - El primer empleado tiene id="1" y name="Juan García"
+     *
+     * ASSERTIONS USADAS:
+     * - status().isOk() → HTTP 200
+     * - jsonPath("$[0].id") → Accede al primer elemento del array JSON
+     */
     @Test
     void testGetAllEmployees() throws Exception {
         log.info("\n" + SEPARATOR);
@@ -95,6 +171,16 @@ public class EmployeeServiceMockTest {
         log.info(SEPARATOR + "\n");
     }
 
+    /**
+     * TEST: Filtrar empleados por departamento
+     *
+     * Valida el endpoint GET /employees/department/{id}:
+     * - Responde con HTTP 200 OK
+     * - Retorna exactamente 2 empleados del departamento 1
+     *
+     * Este endpoint es usado por DepartmentService vía Feign.
+     * Es importante que funcione correctamente para la agregación de datos.
+     */
     @Test
     void testGetEmployeesByDepartment() throws Exception {
         log.info("\n" + SEPARATOR);
@@ -114,6 +200,14 @@ public class EmployeeServiceMockTest {
         log.info(SEPARATOR + "\n");
     }
 
+    /**
+     * TEST: Verificar cantidad total de empleados
+     *
+     * Valida que la base de datos (hardcodeada) contiene exactamente 3 empleados.
+     * Este es un test de sanidad para asegurar consistencia de datos.
+     *
+     * jsonPath("$.length()").value(3) verifica el tamaño del array JSON.
+     */
     @Test
     void testGetAllEmployeesCount() throws Exception {
         log.info("\n" + SEPARATOR);

@@ -1,5 +1,6 @@
 package com.entelgy.k3s;
 
+import com.entelgy.employee.EmployeeServiceApplication;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.DefaultKubernetesClient;
@@ -27,16 +28,46 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * ✅ TEST K3S CON CONFIGMAP - SOLUCION SIMPLE
+ * ✅ TEST K3S CON CONFIGMAP DESDE ARCHIVO - Patrón realista
  *
- * leemos directamente del ConfigMap que creamos en k3s
+ * Este test demuestra cómo cargar un ConfigMap desde un archivo YAML,
+ * igual que harías en producción con kubectl apply -f configmap.yaml.
  *
- * Esto demuestra que:
- * 1. El ConfigMap se crea correctamente en k3s ✅
- * 2. Las propiedades existen en el ConfigMap ✅
- * 3. Spring Cloud Kubernetes PODRÍA leerlas (con refresh) ✅
+ * DIFERENCIAS CON OTROS TESTS:
+ *
+ * 1. EmployeeServiceMockTest: ConfigMap en memoria (mock)
+ * 2. EmployeeServiceK3sTest: ConfigMap creado programáticamente
+ * 3. ESTE TEST: ConfigMap leído desde archivo YAML
+ *
+ * ¿POR QUÉ CARGAR DESDE ARCHIVO?
+ * - Es el mismo archivo que usas en producción
+ * - Evita duplicar configuración en código Java
+ * - Valida que el YAML es correcto sintácticamente
+ * - Representa mejor el flujo real de deployment
+ *
+ * ARCHIVO DE CONFIGMAP:
+ * src/test/resources/configmap-test.yaml contiene la configuración
+ * de prueba con propiedades específicas para testing.
+ *
+ * FLUJO DEL TEST:
+ * 1. @BeforeAll: Conectar al cluster K3s
+ * 2. @BeforeEach: Cargar ConfigMap desde archivo YAML
+ * 3. Leer propiedades directamente del ConfigMap creado
+ * 4. Validar que las propiedades tienen los valores esperados
+ *
+ * LIMITACIÓN:
+ * Este test NO valida que Spring Boot lea las propiedades automáticamente.
+ * Para eso necesitarías config reload o un test que arranque después
+ * del ConfigMap (ver EmployeeServiceK3sTest que sí hace esto).
+ *
+ * PROPIEDADES DE PRUEBA:
+ * - mode: "integration"
+ * - description: Descripción del test
+ * - expected-employees: 3
+ * - debug: true
  */
 @SpringBootTest(
+        classes = EmployeeServiceApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         // Inicia servidor web en puerto aleatorio (necesario para MockMvc)
 
@@ -72,20 +103,47 @@ public class EmployeeServiceK3sWithConfigMapTest {
 
     private static final Logger log = LoggerFactory.getLogger(EmployeeServiceK3sWithConfigMapTest.class);
     private static final String SEPARATOR = "═".repeat(70);
+
+    /** Ruta al archivo YAML del ConfigMap de prueba */
     private static final String CONFIGMAP_YAML_PATH = "src/test/resources/configmap-test.yaml";
 
+    /** Contenedor K3s gestionado por Testcontainers */
     @Container
     static K3sContainer k3s = new K3sContainer(DockerImageName.parse("rancher/k3s:latest"));
 
+    /** Cliente Kubernetes para interactuar con el cluster */
     static KubernetesClient client;
+
+    /** Flag para evitar reinicializar K3s entre tests */
     private static boolean k3sInitialized = false;
 
-    // Variables para almacenar las propiedades leídas del ConfigMap
+    // ========================================================================
+    // VARIABLES PARA PROPIEDADES DEL CONFIGMAP
+    // ========================================================================
+    // Estas variables se llenan leyendo directamente del ConfigMap
+    // para demostrar que los valores están correctamente almacenados en K8s
+
+    /** Modo de ejecución: "integration" para tests */
     static String mode;
+
+    /** Descripción del ambiente de test */
     static String description;
+
+    /** Número esperado de empleados en el test */
     static Integer expectedEmployees;
+
+    /** Flag de debug activado para tests */
     static Boolean debug;
 
+    /**
+     * Conexión inicial al cluster K3s.
+     *
+     * Se ejecuta UNA vez antes de todos los tests.
+     * Establece la conexión pero NO crea el ConfigMap todavía.
+     *
+     * k3sInitialized evita reinicializar si ya está conectado.
+     * Esto puede pasar si JUnit reutiliza la clase entre ejecuciones.
+     */
     @BeforeAll
     static void setupK3s() {
         log.info("\n" + SEPARATOR);
@@ -152,6 +210,25 @@ public class EmployeeServiceK3sWithConfigMapTest {
         );
     }
 
+    /**
+     * Carga el ConfigMap desde archivo YAML antes de cada test.
+     *
+     * FLUJO:
+     * 1. Leer el archivo YAML del disco
+     * 2. Aplicar el YAML en el cluster K3s (kubectl apply -f)
+     * 3. Verificar que el ConfigMap se creó
+     * 4. Parsear las propiedades del ConfigMap
+     * 5. Almacenar valores en variables estáticas para los tests
+     *
+     * ¿POR QUÉ @BeforeEach?
+     * Asegura que cada test tenga el ConfigMap fresco.
+     * client.load().createOrReplace() es idempotente (crea o actualiza).
+     *
+     * PARSING MANUAL:
+     * Usamos un parser simple de YAML (split por ":") porque
+     * este test no necesita la complejidad de SnakeYAML.
+     * En producción usarías una librería de YAML real.
+     */
     @BeforeEach
     void setupConfigMap() throws IOException {
         log.info("\n" + SEPARATOR);
@@ -219,23 +296,51 @@ public class EmployeeServiceK3sWithConfigMapTest {
         }
     }
 
+    /**
+     * Lee el contenido del archivo YAML del ConfigMap.
+     *
+     * @return Contenido completo del archivo YAML como String
+     * @throws IOException Si el archivo no existe o no se puede leer
+     */
     private static String readConfigMapYaml() throws IOException {
         return Files.readString(Paths.get(CONFIGMAP_YAML_PATH), StandardCharsets.UTF_8);
     }
 
+    /**
+     * Aplica el YAML en el cluster K3s.
+     *
+     * Equivalente a: kubectl apply -f configmap.yaml
+     *
+     * client.load() parsea el YAML y lo convierte en objetos K8s.
+     * createOrReplace() crea el recurso o lo actualiza si ya existe.
+     *
+     * @param yamlContent Contenido YAML a aplicar
+     * @throws IOException Si hay error al parsear o aplicar
+     */
     private static void applyConfigMapToK3s(String yamlContent) throws IOException {
         client.load(new ByteArrayInputStream(yamlContent.getBytes(StandardCharsets.UTF_8)))
                 .createOrReplace();
     }
 
-    // ============================================================
+    // ========================================================================
     // TESTS
-    // ============================================================
+    // ========================================================================
+    // Estos tests validan que el ConfigMap se creó correctamente en K3s
+    // y que las propiedades tienen los valores esperados.
 
     private MockMvc mockMvc;
 
     /**
-     * TEST 1: Verificar que las propiedades se leyeron del ConfigMap
+     * TEST: Propiedades del ConfigMap se leyeron correctamente
+     *
+     * Valida que las 4 propiedades principales del ConfigMap:
+     * - mode = "integration"
+     * - description contiene "k3s real"
+     * - expectedEmployees = 3
+     * - debug = true
+     *
+     * Si alguna de estas falla, el archivo YAML tiene un problema
+     * o el parsing no funcionó correctamente.
      */
     @Test
     void testConfigMapPropertiesAreLoaded() {
@@ -261,7 +366,13 @@ public class EmployeeServiceK3sWithConfigMapTest {
     }
 
     /**
-     * TEST 2: Verificar que el ConfigMap contiene los valores esperados
+     * TEST: ConfigMap contiene todos los campos esperados
+     *
+     * Valida que ninguna propiedad sea null.
+     * Si una propiedad es null, significa que:
+     * - No existe en el archivo YAML
+     * - El nombre de la clave está mal escrito
+     * - El parsing falló para esa línea
      */
     @Test
     void testConfigMapContainsExpectedValues() {
@@ -284,7 +395,13 @@ public class EmployeeServiceK3sWithConfigMapTest {
     }
 
     /**
-     * TEST 3: Verificar que los valores son correctos
+     * TEST: Valores específicos son correctos
+     *
+     * Test más estricto que valida valores exactos.
+     * Útil para detectar cambios accidentales en el archivo YAML.
+     *
+     * Si este test falla después de un cambio intencional,
+     * actualiza los valores esperados aquí.
      */
     @Test
     void testConfigMapValuesAreCorrect() {
