@@ -37,6 +37,12 @@ public class DepartmentController {
         return departmentService.getDepartmentWithEmployees(id);
     }
 
+    @GetMapping("/departments/organization/{organizationId}")
+    public List<Department> getDepartmentsByOrganization(@PathVariable("organizationId") String organizationId) {
+        log.info("🌐 GET /departments/organization/{}", organizationId);
+        return departmentService.getDepartmentsByOrganization(organizationId);
+    }
+
     @GetMapping("/secrets/check")
     public Map<String, Object> checkSecrets(
             @Value("${jwt.secret:NOT_SET}") String jwtSecret,

@@ -12,6 +12,7 @@ import java.util.List;
 public class Department {
     public String id;
     public String name;
+    private String organizationId;
     public List<Employee> employees;
     public String message;
 
@@ -19,4 +20,11 @@ public class Department {
         this.id = id;
         this.name = name;
     }
+
+    public Department(String id, String name, String organizationId) {
+        this.id = id;
+        this.name = name;
+        this.organizationId = organizationId;
+    }
+
 }

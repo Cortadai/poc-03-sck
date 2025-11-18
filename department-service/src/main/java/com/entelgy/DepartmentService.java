@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class DepartmentService {
@@ -16,8 +17,10 @@ public class DepartmentService {
     private static final Logger log = LoggerFactory.getLogger(DepartmentService.class);
 
     private static final List<Department> DEPARTMENTS = Arrays.asList(
-            new Department("1", "Ingeniería"),
-            new Department("2", "Ventas")
+            new Department("1", "Ingeniería", "1"),
+            new Department("2", "Ventas", "1"),
+            new Department("3", "Marketing", "2"),
+            new Department("4", "I+D", "2")
     );
 
     @Autowired
@@ -96,4 +99,19 @@ public class DepartmentService {
 
         return null;
     }
+
+    /**
+     * Obtener departamentos de una organización específica
+     */
+    public List<Department> getDepartmentsByOrganization(String organizationId) {
+        log.info("📊 Obteniendo departamentos de la organización: {}", organizationId);
+
+        List<Department> depts = DEPARTMENTS.stream()
+                .filter(d -> organizationId.equals(d.getOrganizationId()))
+                .collect(Collectors.toList());
+
+        log.info("✅ Se obtuvieron {} departamentos", depts.size());
+        return depts;
+    }
+
 }

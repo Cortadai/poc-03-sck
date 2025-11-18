@@ -21,7 +21,10 @@ public class EmployeeController {
     private static final List<Employee> EMPLOYEES = Arrays.asList(
             new Employee("1", "Juan García", "1", "juan@example.com"),
             new Employee("2", "María López", "1", "maria@example.com"),
-            new Employee("3", "Carlos Rodríguez", "2", "carlos@example.com")
+            new Employee("3", "Carlos Rodríguez", "2", "carlos@example.com"),
+            new Employee("4", "Laura Castillo", "3", "laura@example.com"),
+            new Employee("5", "Sergio Escalera", "3", "sergio@example.com"),
+            new Employee("6", "Lucas Faro", "4", "lucas@example.com")
     );
 
     public EmployeeController(EmployeeMetrics metrics) {

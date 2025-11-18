@@ -1,0 +1,31 @@
+# ==========================================
+# ORGANIZATION - Perfil LOCAL-K8S
+# Para despliegue en Minikube
+# ==========================================
+# FILOSOFÍA: Solo ACTIVA features de K8s
+# La configuración REAL está en ConfigMap
+# ==========================================
+
+server:
+  port: 8083
+
+# ==========================================
+# Kubernetes - ACTIVACIÓN únicamente
+# ==========================================
+spring:
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true  # ✅ Activa Service Discovery
+      config:
+        enabled: true  # ✅ Activa lectura de ConfigMaps
+
+# ==========================================
+# Actuator - Configuración base
+# El resto se sobreescribe en ConfigMap
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"

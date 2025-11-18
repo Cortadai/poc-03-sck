@@ -1,0 +1,56 @@
+# ==========================================
+# ORGANIZATION SERVICE - Perfil LOCAL
+# Desarrollo en tu máquina SIN Kubernetes
+# ==========================================
+
+server:
+  port: 8083  # Puerto para desarrollo local
+
+
+# ==========================================
+# Kubernetes DESHABILITADO
+# ==========================================
+spring:
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: false  # ❌ NO usar Service Discovery
+      config:
+        enabled: false  # ❌ NO usar ConfigMaps
+
+    # OpenFeign - URL directa a localhost
+    openfeign:
+      client:
+        config:
+          department:  # Nombre del @FeignClient
+            url: http://localhost:8082  # 👈 Department en localhost:8082
+            connectTimeout: 5000
+            readTimeout: 5000
+            loggerLevel: full
+          employee: # Nombre del @FeignClient
+            url: http://localhost:8081  # 👈 employee en localhost:8081
+            connectTimeout: 5000
+            readTimeout: 5000
+            loggerLevel: full
+
+# ==========================================
+# Management/Actuator - Todos los endpoints para debug
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"  # Exponer todos los endpoints
+  tracing:
+    sampling:
+      probability: 1.0  # 100% en desarrollo
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+
+# ==========================================
+# Logging
+# ==========================================
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
