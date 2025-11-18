@@ -2,6 +2,19 @@
 
 ---
 
+> **⚠️ NOTA IMPORTANTE PARA ESTE PROYECTO POC**
+>
+> Este proyecto incluye archivos de ejemplo en `k8s/tmp/` para fines didácticos.
+> En un proyecto real, estos archivos **NUNCA** deberían estar en el repositorio.
+>
+> **Archivos incluidos solo para demostración:**
+> - `k8s/tmp/secrets/` - Secrets sin cifrar (texto plano)
+> - `k8s/tmp/key/` - Clave privada del cluster de ejemplo
+>
+> **En producción:** Estos archivos deben estar en `.gitignore` y almacenados de forma segura fuera del repositorio.
+
+---
+
 ## 📑 Tabla de Contenidos
 
 1. [Instalación](#1-instalación)
@@ -101,13 +114,54 @@ mkdir -p k8s                 # SealedSecrets cifrados (para Git)
 ```
 proyecto/
 ├── k8s/
-│   ├── tmp/
-│   │   └── secrets/
-│   │       ├── database-secret.yaml     ❌ NO en Git (texto plano)
-│   │       └── app-secret.yaml          ❌ NO en Git (texto plano)
+│   ├── tmp/                              ❌ TODO este directorio en .gitignore
+│   │   ├── secrets/
+│   │   │   ├── database-secret.yaml     ❌ NO en Git (texto plano)
+│   │   │   └── app-secret.yaml          ❌ NO en Git (texto plano)
+│   │   └── key/
+│   │       └── sealed-secrets-master-key.yaml  ❌ CRÍTICO - Nunca en Git
 │   │
 │   ├── sealed-database-secret.yaml      ✅ SÍ en Git (cifrado)
-│   └── sealed-app-secret.yaml           ✅ SÍ en Git (cifrado)
+│   ├── sealed-app-secret.yaml           ✅ SÍ en Git (cifrado)
+│   └── rbac.yaml                        ✅ SÍ en Git (permisos)
+│
+├── .gitignore                           ✅ Debe incluir exclusiones de k8s/tmp/
+└── SEALEDSECRETS.md                     ✅ Esta documentación
+```
+
+### 2.3 - Configurar .gitignore
+
+**CRÍTICO:** Asegúrate de que tu `.gitignore` incluye estas exclusiones:
+
+```gitignore
+### SealedSecrets - Archivos Sensibles ###
+# NUNCA commitear secrets sin cifrar
+k8s/tmp/
+*-secret.yaml
+!k8s/sealed-*-secret.yaml
+
+# Clave privada del cluster (CRÍTICO)
+sealed-secrets-master-key.yaml
+**/sealed-secrets-master-key.yaml
+
+# Variables de entorno con secrets
+.env
+.env.local
+```
+
+**Verificar exclusiones:**
+```bash
+# Ver qué archivos de secrets están en git
+git ls-files | grep secret
+
+# Debe mostrar SOLO:
+# k8s/sealed-database-secret.yaml
+# k8s/sealed-app-secret.yaml
+# SEALEDSECRETS.md
+
+# NO debe mostrar:
+# k8s/tmp/secrets/*.yaml
+# sealed-secrets-master-key.yaml
 ```
 
 ---

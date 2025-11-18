@@ -30,3 +30,29 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Claude CODE ###
+CLAUDE.md
+
+# COMENTAMOS INCUMPLIENDO UNICAMENTE POR SENTIDO DIDACTICO Y TENERLO DE EJEMPLO EN GIT
+# EN LA REALIDAD SE DEBEN SEGUIR ESTAS PRACTICAS A RAJATABLA
+#
+#### SealedSecrets - Archivos Sensibles ###
+## NUNCA commitear secrets sin cifrar
+#k8s/tmp/
+#*-secret.yaml
+#!k8s/sealed-*-secret.yaml
+#
+## Clave privada del cluster (CRÍTICO)
+#sealed-secrets-master-key.yaml
+#**/sealed-secrets-master-key.yaml
+#
+## Variables de entorno con secrets
+#.env
+#.env.local
+#.env.*.local
+#*.env
+#
+## Archivos de configuración local con secrets
+#config/local-secrets.yml
+#**/credentials.json
