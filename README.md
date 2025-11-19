@@ -2122,22 +2122,11 @@ curl http://localhost:9411/health    # Health de Zipkin
 
 ## Resumen
 
-Ahora tienes un entendimiento completo de:
-
-✅ **Arquitectura** - Cómo se comunican los 5 microservicios
-✅ **Configuración Dual** - Modos Local vs Kubernetes
-✅ **Compilación** - Proyecto Maven multi-módulo
-✅ **Ejecución Local** - Sin Kubernetes
-✅ **Ejecución en Minikube** - Despliegue completo en Kubernetes
-✅ **Patrones de Código** - Feign, Circuit Breakers, Trazabilidad
-✅ **Testing** - Mock, K3s, tests de Circuit Breaker
-✅ **Resolución de Problemas** - Problemas comunes y soluciones
-
-### Próximos Pasos
-
-1. **Experimenta** - Modifica configuraciones, rompe cosas, arreglalas
-2. **Lee la Documentación del Tutorial** - Ver desde `01-conceptos-fundamentales.md` hasta `06-secrets-seguridad.md`
-3. **Extiende** - Añade tu propio servicio, implementa nuevas funcionalidades
-4. **Producción** - Aprende sobre Istio, ArgoCD, monitorización
-
-**¡Feliz Codificación!** 🚀
+- ✅ **Arquitectura** - Cómo se comunican los 5 microservicios
+- ✅ **Configuración Dual** - Modos Local vs Kubernetes
+- ✅ **Compilación** - Proyecto Maven multi-módulo
+- ✅ **Ejecución Local** - Sin Kubernetes
+- ✅ **Ejecución en Minikube** - Despliegue completo en Kubernetes
+- ✅ **Patrones de Código** - Feign, Circuit Breakers, Trazabilidad
+- ✅ **Testing** - Mock, K3s, tests de Circuit Breaker
+- ✅ **Resolución de Problemas** - Problemas comunes y soluciones
