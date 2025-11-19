@@ -1,18 +1,52 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                  SERVICE - ORGANIZATION SERVICE                              ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Organization-service es el servicio agregador que coordina llamadas a
+# department-service y employee-service. Se expone internamente via ClusterIP.
+#
+# Ver employee-service/k8s/service.yaml para explicación completa de Services.
+
 apiVersion: v1
 kind: Service
+
 metadata:
   name: organization
   namespace: default
   labels:
     app: organization
+    # spring-boot: "true" permite que Spring Boot Admin lo descubra
     spring-boot: "true"
+
 spec:
-  type: ClusterIP  # ✅ Solo acceso interno (a través del Gateway)
+  # ClusterIP: Solo acceso interno via Gateway
+  # Organization es un servicio de backend, no necesita acceso externo directo
+  type: ClusterIP
+
   selector:
     app: organization
+
   ports:
     - name: http
-      port: 8083        # ✅ Puerto del servicio
-      targetPort: 8083  # ✅ Puerto del contenedor
+      port: 8083        # Puerto del servicio (DNS: organization:8083)
+      targetPort: 8083  # Puerto del contenedor
       protocol: TCP
-  sessionAffinity: None  # Round-robin entre pods
+
+  # Round-robin entre las 2 réplicas
+  sessionAffinity: None
+
+# ════════════════════════════════════════════════════════════════════════════════
+# COMUNICACIÓN INTER-SERVICIOS
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Organization-service llama a:
+# - department-service: Para obtener departamentos
+# - employee-service: Para obtener empleados directamente
+#
+# Flujo típico:
+# Gateway → Organization → Department → Employee
+#                       ↘ Employee (directo)
+#
+# Los Feign clients resuelven:
+# - @FeignClient(name = "department") → department:8082
+# - @FeignClient(name = "employee") → employee:8081

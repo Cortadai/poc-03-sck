@@ -1,17 +1,57 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                SERVICE - ZIPKIN (NODEPORT PARA UI)                           ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Service NodePort para acceder a la UI de Zipkin desde fuera del cluster.
+# También es el endpoint donde los servicios envían sus spans.
+#
+# ENDPOINTS:
+# ══════════
+# - UI Web: http://localhost:30411
+# - API de spans: http://zipkin:9411/api/v2/spans (interno)
+#
+# Los servicios usan el nombre interno "zipkin" para enviar spans:
+#   management.zipkin.tracing.endpoint: http://zipkin:9411/api/v2/spans
+
 apiVersion: v1
 kind: Service
+
 metadata:
   name: zipkin
   namespace: default
   labels:
     app: zipkin
+
 spec:
+  # NodePort para acceder a la UI desde el navegador
   type: NodePort
+
   selector:
     app: zipkin
+
   ports:
     - name: http
-      port: 9411
-      targetPort: 9411
-      nodePort: 30411  # Acceso externo
+      port: 9411         # Puerto interno (lo que usan los servicios)
+      targetPort: 9411   # Puerto del container
+      nodePort: 30411    # Puerto externo (para acceso desde tu máquina)
       protocol: TCP
+
+# ════════════════════════════════════════════════════════════════════════════════
+# USO
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# 1. Aplica el Deployment y Service:
+#    kubectl apply -f k8s/zipkin/
+#
+# 2. Accede a la UI:
+#    Abre http://localhost:30411 en tu navegador
+#
+# 3. Ver traces:
+#    - Haz requests a tu aplicación: curl http://localhost:30080/employees
+#    - En Zipkin UI, click "Run Query"
+#    - Verás los traces con todos los spans
+#
+# 4. Filtrar traces:
+#    - Por servicio: serviceName=gateway
+#    - Por tiempo: Últimos 15 minutos, 1 hora, etc.
+#    - Por tags: error=true

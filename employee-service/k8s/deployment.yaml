@@ -1,90 +1,374 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║              DEPLOYMENT - EMPLOYEE SERVICE                                   ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# ¿QUÉ ES UN DEPLOYMENT?
+# ═════════════════════
+# Un Deployment es el recurso de Kubernetes que gestiona la ejecución de tu aplicación.
+# Es la forma recomendada de desplegar aplicaciones stateless (sin estado persistente).
+#
+# JERARQUÍA DE RECURSOS:
+# ═════════════════════
+# Deployment → ReplicaSet → Pod(s) → Container(s)
+#
+# - Deployment: Define el estado deseado (replicas, imagen, configuración)
+# - ReplicaSet: Mantiene el número correcto de pods (creado automáticamente)
+# - Pod: Unidad mínima ejecutable (uno o más containers)
+# - Container: Tu aplicación corriendo
+#
+# ¿POR QUÉ NO CREAR PODS DIRECTAMENTE?
+# ═══════════════════════════════════
+# Si creas un Pod manualmente y muere, nadie lo recrea.
+# El Deployment garantiza que siempre haya N réplicas corriendo.
+# Si un nodo falla, el Deployment recrea los pods en otro nodo.
+#
+# RELACIÓN CON OTROS RECURSOS:
+# ═══════════════════════════
+# Deployment ←──── Service (enruta tráfico a los pods via selector)
+#     │
+#     └────────── ConfigMap (configuración montada como volumen)
+
+# ════════════════════════════════════════════════════════════════════════════════
+# VERSIÓN DE LA API
+# ════════════════════════════════════════════════════════════════════════════════
+# apps/v1 es la versión estable de la API de Deployments.
+# Las APIs de Kubernetes están versionadas (v1, v1beta1, etc.)
+# Siempre usa versiones estables (sin "beta") en producción.
+#
 apiVersion: apps/v1
 kind: Deployment
+
+# ════════════════════════════════════════════════════════════════════════════════
+# METADATA - Información sobre el Deployment
+# ════════════════════════════════════════════════════════════════════════════════
 metadata:
+  # Nombre único del Deployment en el namespace.
+  # Este nombre se usa para: kubectl get deployment employee
   name: employee
+
+  # Namespace donde vive el Deployment.
+  # "default" es el namespace por defecto, pero en producción
+  # es mejor crear namespaces específicos (ej: "production", "staging")
   namespace: default
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # LABELS - Etiquetas para identificar y organizar recursos
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Los labels son pares clave-valor que ayudan a:
+  # - Organizar recursos (filtrar, buscar)
+  # - Conectar recursos entre sí (Services → Pods)
+  # - Aplicar políticas (NetworkPolicies, PodDisruptionBudgets)
+  #
+  # BUENA PRÁCTICA: Usar labels estándar de Kubernetes:
+  # - app.kubernetes.io/name: employee
+  # - app.kubernetes.io/version: v1
+  # - app.kubernetes.io/component: backend
+  #
   labels:
-    app: employee
-    version: v1
+    app: employee      # Identifica la aplicación
+    version: v1        # Versión del Deployment (útil para canary/blue-green)
+
+# ════════════════════════════════════════════════════════════════════════════════
+# SPEC - Especificación del estado deseado
+# ════════════════════════════════════════════════════════════════════════════════
 spec:
+  # ──────────────────────────────────────────────────────────────────────────────
+  # REPLICAS - Número de pods a mantener
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Kubernetes garantizará que siempre haya exactamente este número de pods.
+  # Si un pod muere, se crea otro automáticamente.
+  #
+  # ¿POR QUÉ 2 RÉPLICAS?
+  # - Alta disponibilidad: Si un pod falla, el otro sigue sirviendo
+  # - Zero-downtime deployments: Durante updates, siempre hay al menos 1 pod
+  # - Distribución de carga: El Service distribuye requests entre réplicas
+  #
+  # EN PRODUCCIÓN:
+  # - Mínimo 2 para HA básica
+  # - 3+ para servicios críticos
+  # - Considera HorizontalPodAutoscaler para escalar automáticamente
+  #
   replicas: 2
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # SELECTOR - Cómo el Deployment identifica sus pods
+  # ──────────────────────────────────────────────────────────────────────────────
+  # El selector define qué pods "pertenecen" a este Deployment.
+  # DEBE coincidir con los labels del template.metadata.labels (abajo).
+  #
+  # matchLabels: Todos los labels deben coincidir (AND lógico)
+  # matchExpressions: Para queries más complejas (In, NotIn, Exists, DoesNotExist)
+  #
   selector:
     matchLabels:
-      app: employee
+      app: employee  # Busca pods con label app=employee
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # TEMPLATE - Plantilla para crear pods
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Esta sección define cómo serán los pods que el Deployment crea.
+  # Es básicamente una especificación de Pod embebida.
+  #
   template:
+    # Metadata de los pods (NO del Deployment)
     metadata:
+      # IMPORTANTE: Estos labels DEBEN coincidir con spec.selector.matchLabels
+      # Si no coinciden, el Deployment no podrá gestionar los pods.
       labels:
         app: employee
         version: v1
-    spec:
-      serviceAccountName: spring-cloud-kubernetes
-      containers:
-        - name: employee
-          image: employee-service:latest
-          imagePullPolicy: Never
-          ports:
-            - name: http
-              containerPort: 8081
-              protocol: TCP
 
-          # ==========================================
-          # Variables de entorno
-          # ==========================================
+    # Especificación de los pods
+    spec:
+      # ════════════════════════════════════════════════════════════════════════
+      # SERVICE ACCOUNT
+      # ════════════════════════════════════════════════════════════════════════
+      # Identidad que usará el pod para autenticarse contra la API de Kubernetes.
+      # Necesario para Spring Cloud Kubernetes (service discovery, config).
+      # Ver k8s/rbac.yaml para los permisos asociados.
+      #
+      serviceAccountName: spring-cloud-kubernetes
+
+      # ════════════════════════════════════════════════════════════════════════
+      # CONTAINERS - Lista de contenedores en el pod
+      # ════════════════════════════════════════════════════════════════════════
+      # Un pod puede tener múltiples containers (sidecar pattern), pero
+      # normalmente solo tiene uno con la aplicación principal.
+      #
+      containers:
+        - name: employee  # Nombre del container (para logs, exec, etc.)
+
+          # ──────────────────────────────────────────────────────────────────────
+          # IMAGEN
+          # ──────────────────────────────────────────────────────────────────────
+          # La imagen Docker a ejecutar.
+          #
+          # FORMATO: [registry/]repository:tag
+          # - employee-service:latest (sin registry = Docker Hub o local)
+          # - ghcr.io/mi-org/employee-service:v1.2.3
+          # - 123456789.dkr.ecr.eu-west-1.amazonaws.com/employee:latest
+          #
+          # BUENAS PRÁCTICAS:
+          # - NUNCA usar :latest en producción (no es reproducible)
+          # - Usar tags inmutables (v1.2.3, sha-abc123)
+          # - Usar digest para máxima seguridad (@sha256:...)
+          #
+          image: employee-service:latest
+
+          # ──────────────────────────────────────────────────────────────────────
+          # IMAGEN PULL POLICY
+          # ──────────────────────────────────────────────────────────────────────
+          # Cuándo Kubernetes debe descargar la imagen.
+          #
+          # Valores posibles:
+          # - Always: Siempre descarga (bueno para :latest, malo para performance)
+          # - Never: Nunca descarga (usa imagen local del nodo)
+          # - IfNotPresent: Descarga solo si no existe localmente (default)
+          #
+          # USAMOS NEVER PORQUE:
+          # Estamos en desarrollo local con Minikube/k3s.
+          # La imagen ya está en el Docker daemon del cluster.
+          # En producción, usar IfNotPresent o Always con registry privado.
+          #
+          imagePullPolicy: Never
+
+          # ──────────────────────────────────────────────────────────────────────
+          # PUERTOS
+          # ──────────────────────────────────────────────────────────────────────
+          # Declaración de puertos que el container expone.
+          # NOTA: Esto es INFORMATIVO, no abre puertos realmente.
+          # El Service es quien hace accesible el puerto.
+          #
+          # Sirve para:
+          # - Documentación
+          # - El Service puede usar el nombre "http" en targetPort
+          # - Herramientas de monitorización
+          #
+          ports:
+            - name: http           # Nombre del puerto (opcional pero recomendado)
+              containerPort: 8081  # Puerto donde escucha Spring Boot
+              protocol: TCP        # TCP o UDP
+
+          # ════════════════════════════════════════════════════════════════════
+          # VARIABLES DE ENTORNO
+          # ════════════════════════════════════════════════════════════════════
+          # Configuración que se pasa al container como variables de entorno.
+          # Spring Boot las lee automáticamente (SPRING_* → spring.*)
+          #
           env:
+            # Perfil de Spring Boot activo
+            # Carga application-local-k8s.yml además de application.yml
             - name: SPRING_PROFILES_ACTIVE
               value: "local-k8s"
+
+            # Ubicaciones de configuración (en orden de prioridad)
+            # 1. classpath: Dentro del JAR
+            # 2. file:/config: ConfigMap montado (sobreescribe lo del JAR)
             - name: SPRING_CONFIG_LOCATION
               value: "classpath:/application.yml,classpath:/application-local-k8s.yml,file:/config/application.yml"
+
+            # Opciones de JVM optimizadas para containers
+            # -XX:+UseContainerSupport: Respeta límites de memoria del container
+            # -XX:MaxRAMPercentage=75.0: Usa max 75% de la memoria asignada
+            #
+            # SIN ESTO: La JVM podría intentar usar toda la RAM del nodo
+            # y ser killed por OOMKiller.
             - name: JAVA_OPTS
               value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
 
-          # ==========================================
-          # Recursos
-          # ==========================================
+          # ════════════════════════════════════════════════════════════════════
+          # RECURSOS - Límites de CPU y memoria
+          # ════════════════════════════════════════════════════════════════════
+          # Kubernetes usa estos valores para:
+          # 1. Scheduling: Decidir en qué nodo colocar el pod (requests)
+          # 2. Enforcement: Limitar uso de recursos (limits)
+          #
+          # requests vs limits:
+          # - requests: Recursos GARANTIZADOS (siempre disponibles)
+          # - limits: Recursos MÁXIMOS (si se exceden, throttling o kill)
+          #
           resources:
+            # Lo mínimo que el pod necesita para funcionar
+            # El scheduler solo coloca el pod en nodos con estos recursos libres
             requests:
-              memory: "512Mi"
-              cpu: "500m"
-            limits:
-              memory: "1Gi"
-              cpu: "1000m"
+              memory: "512Mi"  # 512 MebiBytes (1 MiB = 1024^2 bytes)
+              cpu: "500m"      # 500 milicores = 0.5 cores
 
-          # ==========================================
-          # Liveness Probe
-          # ==========================================
+            # Lo máximo que el pod puede usar
+            # Si excede memoria → OOMKilled
+            # Si excede CPU → throttled (más lento, no killed)
+            limits:
+              memory: "1Gi"    # 1 GibiByte
+              cpu: "1000m"     # 1 core completo
+
+            # NOTAS SOBRE VALORES:
+            # ════════════════════
+            # - Para Java, memory debe ser > heap + metaspace + threads
+            # - MaxRAMPercentage=75 significa: heap = 0.75 * 1Gi = 768Mi
+            # - El 25% restante es para metaspace, threads, native memory
+            #
+            # Si ves OOMKilled frecuentemente:
+            # 1. Aumenta limits.memory
+            # 2. O reduce MaxRAMPercentage
+
+          # ════════════════════════════════════════════════════════════════════
+          # LIVENESS PROBE - ¿El container está vivo?
+          # ════════════════════════════════════════════════════════════════════
+          # Si falla, Kubernetes REINICIA el container.
+          # Usa esto para detectar deadlocks o estados irrecuperables.
+          #
+          # CUÁNDO SE USA:
+          # La aplicación arrancó pero dejó de responder (ej: thread pool exhausto)
+          #
+          # CUIDADO: Si el probe falla durante arranque normal, reiniciará
+          # el container en un loop infinito. Por eso initialDelaySeconds
+          # debe ser suficiente para que la app arranque.
+          #
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /actuator/health/liveness  # Endpoint de Spring Boot Actuator
               port: 8081
-            initialDelaySeconds: 60
-            periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 3
+            initialDelaySeconds: 60  # Espera 60s antes del primer check
+            periodSeconds: 10        # Check cada 10 segundos
+            timeoutSeconds: 3        # Falla si no responde en 3s
+            failureThreshold: 3      # Reinicia tras 3 fallos consecutivos
 
-          # ==========================================
-          # Readiness Probe
-          # ==========================================
+          # ════════════════════════════════════════════════════════════════════
+          # READINESS PROBE - ¿El container está listo para recibir tráfico?
+          # ════════════════════════════════════════════════════════════════════
+          # Si falla, Kubernetes REMUEVE el pod del Service (no recibe tráfico).
+          # El container sigue corriendo, solo no recibe requests.
+          #
+          # CUÁNDO SE USA:
+          # - La aplicación está arrancando (aún no lista)
+          # - La aplicación está sobrecargada temporalmente
+          # - Una dependencia no está disponible
+          #
+          # DIFERENCIA CON LIVENESS:
+          # - Liveness falla → reinicia container
+          # - Readiness falla → deja de recibir tráfico (pero sigue corriendo)
+          #
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /actuator/health/readiness  # Endpoint de Spring Boot Actuator
               port: 8081
-            initialDelaySeconds: 30
-            periodSeconds: 5
+            initialDelaySeconds: 30  # Menos que liveness (la app debe estar casi lista)
+            periodSeconds: 5         # Check más frecuente que liveness
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Montaje del ConfigMap
-          # ==========================================
+          # ════════════════════════════════════════════════════════════════════
+          # VOLUME MOUNTS - Dónde montar los volúmenes
+          # ════════════════════════════════════════════════════════════════════
+          # Conecta volúmenes definidos abajo con rutas en el filesystem del container.
+          #
           volumeMounts:
-            - name: config-volume
-              mountPath: /config
-              readOnly: true
+            - name: config-volume    # Referencia al volumen (definido abajo)
+              mountPath: /config     # Ruta dentro del container
+              readOnly: true         # Buena práctica: la app no debería modificar config
 
-      # ==========================================
-      # Volúmenes
-      # ==========================================
+      # ════════════════════════════════════════════════════════════════════════
+      # VOLUMES - Definición de volúmenes
+      # ════════════════════════════════════════════════════════════════════════
+      # Los volúmenes son "discos" que se montan en los containers.
+      # Tipos comunes:
+      # - configMap: Monta un ConfigMap como archivos
+      # - secret: Monta un Secret como archivos
+      # - emptyDir: Directorio temporal (se borra al morir el pod)
+      # - persistentVolumeClaim: Almacenamiento persistente
+      #
       volumes:
         - name: config-volume
           configMap:
+            # Nombre del ConfigMap a montar
+            # El contenido aparece como archivos en mountPath
+            # Cada key del ConfigMap es un archivo
+            #
+            # employee-config tiene:
+            #   data:
+            #     application.yml: |
+            #       ...contenido...
+            #
+            # Se monta como: /config/application.yml
             name: employee-config
+
+# ════════════════════════════════════════════════════════════════════════════════
+# COMANDOS ÚTILES
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Aplicar este Deployment:
+#   kubectl apply -f employee-service/k8s/deployment.yaml
+#
+# Ver estado del Deployment:
+#   kubectl get deployment employee
+#   kubectl describe deployment employee
+#
+# Ver pods creados:
+#   kubectl get pods -l app=employee
+#
+# Ver logs de un pod:
+#   kubectl logs pod/employee-xxxxx -f
+#
+# Ejecutar shell en un pod:
+#   kubectl exec -it pod/employee-xxxxx -- /bin/sh
+#
+# Escalar manualmente:
+#   kubectl scale deployment employee --replicas=3
+#
+# Ver eventos (útil para debugging):
+#   kubectl get events --field-selector involvedObject.name=employee
+#
+# TROUBLESHOOTING:
+# ════════════════
+# Pod en CrashLoopBackOff:
+#   → La app falla al arrancar. Ver logs: kubectl logs pod/employee-xxxxx
+#
+# Pod en Pending:
+#   → No hay nodo con recursos suficientes. Reducir requests o añadir nodos.
+#
+# Pod en ImagePullBackOff:
+#   → No puede descargar la imagen. Verificar nombre/tag y credenciales.
+#
+# Liveness probe failing:
+#   → La app arranca pero falla después. Aumentar initialDelaySeconds
+#     o investigar por qué el endpoint /health/liveness no responde.

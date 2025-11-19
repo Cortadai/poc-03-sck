@@ -1,17 +1,144 @@
-  apiVersion: v1
-  kind: Service
-  metadata:
-    name: gateway
-    namespace: default
-    labels:
-      app: gateway
-  spec:
-    type: NodePort  # ✅ NodePort para acceso externo desde tu máquina
-    selector:
-      app: gateway
-    ports:
-      - name: http
-        port: 8080        # ✅ Puerto del servicio
-        targetPort: 8080  # ✅ Puerto del contenedor
-        nodePort: 30080   # ✅ Puerto externo (30080 para el gateway)
-        protocol: TCP
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║            SERVICE - GATEWAY (CON NODEPORT PARA ACCESO EXTERNO)              ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Este Service es DIFERENTE a los demás porque usa NodePort en lugar de ClusterIP.
+# Es el ÚNICO punto de entrada al cluster desde el exterior.
+#
+# ¿POR QUÉ NODEPORT?
+# ══════════════════
+# El Gateway es el API Gateway: todas las requests externas pasan por aquí.
+# Necesita ser accesible desde fuera del cluster (tu navegador, curl, etc.).
+#
+# ARQUITECTURA:
+# ════════════
+#
+# Tu máquina                         Cluster Kubernetes
+# ┌─────────────┐                   ┌─────────────────────────────────────┐
+# │             │                   │                                     │
+# │ curl        │──► localhost:30080 ──► NodePort ──► Gateway Pod         │
+# │ navegador   │                   │                    │                │
+# │             │                   │                    ▼                │
+# └─────────────┘                   │   ┌─────────────────────────┐       │
+#                                   │   │ employee (ClusterIP)     │       │
+#                                   │   │ department (ClusterIP)   │       │
+#                                   │   │ organization (ClusterIP) │       │
+#                                   │   └─────────────────────────┘       │
+#                                   └─────────────────────────────────────┘
+#
+# Los servicios backend usan ClusterIP (solo accesibles internamente).
+# El Gateway usa NodePort (accesible desde fuera).
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: gateway
+  namespace: default
+  labels:
+    app: gateway
+
+spec:
+  # ════════════════════════════════════════════════════════════════════════════
+  # TIPO NODEPORT
+  # ════════════════════════════════════════════════════════════════════════════
+  # NodePort abre un puerto en TODOS los nodos del cluster.
+  # Cualquier request a <IP-del-nodo>:<nodePort> llega al Service.
+  #
+  # CÓMO FUNCIONA:
+  # 1. Kubernetes abre el puerto 30080 en todos los nodos
+  # 2. El tráfico a ese puerto se redirige al Service
+  # 3. El Service lo redirige a uno de los pods del Gateway
+  #
+  # LIMITACIONES:
+  # - Rango de puertos: 30000-32767
+  # - Un puerto por servicio (no puedes tener 2 servicios en 30080)
+  # - En producción, mejor usar LoadBalancer o Ingress
+  #
+  type: NodePort
+
+  selector:
+    app: gateway
+
+  ports:
+    - name: http
+      # Puerto del Service (usado internamente por otros servicios)
+      port: 8080
+
+      # Puerto del container Gateway
+      targetPort: 8080
+
+      # ════════════════════════════════════════════════════════════════════════
+      # NODEPORT - Puerto externo
+      # ════════════════════════════════════════════════════════════════════════
+      # Este es el puerto que usas desde tu máquina:
+      #   curl http://localhost:30080/employees
+      #
+      # ¿POR QUÉ 30080?
+      # - Fácil de recordar (30000 + puerto real 80)
+      # - En el rango permitido 30000-32767
+      # - Si no lo especificas, Kubernetes asigna uno aleatorio
+      #
+      # CON MINIKUBE:
+      #   minikube service gateway --url
+      #   → Devuelve la URL completa (puede ser diferente a localhost)
+      #
+      # CON K3S/KIND:
+      #   curl http://localhost:30080
+      #
+      nodePort: 30080
+
+      protocol: TCP
+
+# ════════════════════════════════════════════════════════════════════════════════
+# ALTERNATIVAS A NODEPORT
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# 1. PORT-FORWARD (desarrollo rápido):
+#    kubectl port-forward svc/gateway 8080:8080
+#    → Acceso en localhost:8080
+#    → No requiere NodePort, solo ClusterIP
+#    → No es para producción
+#
+# 2. INGRESS (producción):
+#    - Recurso Ingress + Ingress Controller (nginx, traefik)
+#    - Ruteo basado en host/path
+#    - TLS termination
+#    - Un solo punto de entrada para múltiples servicios
+#
+# 3. LOADBALANCER (cloud):
+#    type: LoadBalancer
+#    - Provisiona load balancer del cloud (AWS ELB, GCP LB)
+#    - IP pública automática
+#    - El más caro (uno por servicio)
+
+# ════════════════════════════════════════════════════════════════════════════════
+# COMANDOS ÚTILES
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Aplicar el Service:
+#   kubectl apply -f gateway-service/k8s/service.yaml
+#
+# Ver el Service y su NodePort:
+#   kubectl get svc gateway
+#   → NAME      TYPE       CLUSTER-IP     EXTERNAL-IP   PORT(S)          AGE
+#   → gateway   NodePort   10.43.123.45   <none>        8080:30080/TCP   5m
+#
+# Probar acceso externo:
+#   curl http://localhost:30080/actuator/health
+#   curl http://localhost:30080/employees
+#
+# Con Minikube (puede tener IP diferente):
+#   minikube service gateway --url
+#   curl $(minikube service gateway --url)/employees
+#
+# TROUBLESHOOTING:
+# ════════════════
+# Connection refused en localhost:30080:
+#   → El nodePort puede estar en uso por otro servicio
+#   → O el cluster no está corriendo
+#   → kubectl get svc para verificar que el Service existe
+#
+# Timeout:
+#   → Firewall puede estar bloqueando el puerto
+#   → Con WSL2: puede necesitar port forwarding adicional

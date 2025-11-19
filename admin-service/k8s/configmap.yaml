@@ -1,35 +1,46 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                  CONFIGMAP - ADMIN SERVICE                                   ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Configuración específica de Kubernetes para admin-service (Spring Boot Admin).
+# Ver employee-service/k8s/configmap.yaml para explicación completa.
+#
+# PARTICULARIDADES:
+# - Puerto 9090 (diferente al estándar 8080)
+# - Filtro por label "spring-boot: true" para descubrir servicios
+# - No necesita tracing (es herramienta de monitorización, no parte del flujo)
+
 apiVersion: v1
 kind: ConfigMap
+
 metadata:
   name: admin-config
   namespace: default
   labels:
     app: admin
+
 data:
   application.yml: |
-    # ==========================================
-    # Admin Service - Configuración K8s
-    # Se carga ADEMÁS de application.yml base
-    # ==========================================
-    
     server:
       port: 9090
-    
+
     spring:
       cloud:
         kubernetes:
           discovery:
             enabled: true
-            all-namespaces: false  # Solo namespace 'default'
+            all-namespaces: false
+            # ¡IMPORTANTE! Filtra servicios por esta label
+            # Solo descubre servicios que tengan: spring-boot: "true"
             service-labels:
               spring-boot: "true"
           config:
             enabled: true
           reload:
-            enabled: true  # Recarga automática si cambia ConfigMap
+            enabled: true
             mode: event
             strategy: refresh
-    
+
     # Logging para K8s
     logging:
       level:
@@ -37,7 +48,7 @@ data:
         org.springframework.cloud.kubernetes: DEBUG
       pattern:
         console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [admin] [%thread] %-5level %logger{36} - %msg%n"
-    
+
     # Actuator endpoints para K8s
     management:
       endpoints:
@@ -55,3 +66,28 @@ data:
           enabled: true
         readinessState:
           enabled: true
+
+# ════════════════════════════════════════════════════════════════════════════════
+# NOTAS DE CONFIGURACIÓN
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# service-labels:
+#   spring-boot: "true"
+#
+# Este filtro es crucial. Sin él, Admin Server intentaría conectarse a TODOS
+# los servicios del namespace, incluyendo:
+# - zipkin (no tiene actuator de Spring Boot)
+# - kubernetes (servicio interno de K8s)
+# - otros servicios del sistema
+#
+# Por eso cada service.yaml de nuestros microservicios tiene:
+#   metadata:
+#     labels:
+#       spring-boot: "true"
+#
+# DIFERENCIA CON OTROS SERVICIOS
+# ══════════════════════════════
+# Admin-service NO tiene configuración de Zipkin tracing porque:
+# 1. No es parte del flujo de negocio
+# 2. Solo monitoriza, no procesa requests
+# 3. Evita ruido en los traces de Zipkin

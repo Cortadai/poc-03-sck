@@ -1,42 +1,242 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    RBAC - CONTROL DE ACCESO BASADO EN ROLES                  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Este archivo configura los permisos de seguridad para que Spring Cloud Kubernetes
+# pueda acceder a la API de Kubernetes. Sin estos permisos, los servicios NO podrían:
+# - Descubrir otros servicios (service discovery)
+# - Leer configuración de ConfigMaps
+# - Acceder a Secrets
+#
+# ¿QUÉ ES RBAC?
+# ═════════════
+# RBAC (Role-Based Access Control) es el sistema de autorización de Kubernetes.
+# Por defecto, los pods NO tienen permisos para acceder a la API de Kubernetes.
+# Debemos crear explícitamente:
+# 1. ServiceAccount: "Identidad" que usarán los pods
+# 2. Role: Conjunto de permisos (qué puede hacer)
+# 3. RoleBinding: Conecta el ServiceAccount con el Role
+#
+# FLUJO DE AUTORIZACIÓN:
+# ═════════════════════
+# Pod (con ServiceAccount) → API de Kubernetes → ¿Tiene Role con permisos? → Sí/No
+#
+# EJEMPLO PRÁCTICO:
+# Cuando employee-service arranca, Spring Cloud Kubernetes intenta:
+# 1. GET /api/v1/namespaces/default/configmaps/employee-config
+# 2. GET /api/v1/namespaces/default/services
+# 3. GET /api/v1/namespaces/default/endpoints
+#
+# Sin RBAC configurado, recibiría error 403 Forbidden.
+
+# ════════════════════════════════════════════════════════════════════════════════
+# RECURSO 1: ServiceAccount
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# ¿QUÉ ES UN ServiceAccount?
+# ══════════════════════════
+# Es una identidad para procesos que corren dentro de pods (no para usuarios humanos).
+# Cada namespace tiene un ServiceAccount "default", pero es mejor crear uno específico
+# para tener control granular sobre los permisos.
+#
+# Cuando un pod usa este ServiceAccount, Kubernetes:
+# 1. Monta automáticamente un token JWT en /var/run/secrets/kubernetes.io/serviceaccount/
+# 2. El pod usa ese token para autenticarse contra la API de Kubernetes
+#
+# ALTERNATIVAS:
+# - ServiceAccount "default": Tiene permisos muy limitados (casi ninguno)
+# - ServiceAccount personalizado: Podemos darle exactamente los permisos necesarios
+#
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  # Nombre que referenciaremos en los Deployments:
+  # spec.serviceAccountName: spring-cloud-kubernetes
   name: spring-cloud-kubernetes
+
+  # Namespace donde existe este ServiceAccount.
+  # Los ServiceAccounts son recursos "namespaced" (no son cluster-wide).
+  # Si tus servicios están en otro namespace, cambia esto.
   namespace: default
+
 ---
+# ════════════════════════════════════════════════════════════════════════════════
+# RECURSO 2: Role
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# ¿QUÉ ES UN Role?
+# ════════════════
+# Define un conjunto de permisos dentro de un namespace específico.
+# No otorga permisos por sí solo - necesita un RoleBinding para conectarlo
+# a un ServiceAccount o usuario.
+#
+# ROLE VS CLUSTERROLE:
+# - Role: Permisos dentro de UN namespace (lo que usamos aquí)
+# - ClusterRole: Permisos en TODO el cluster (más peligroso)
+#
+# Usamos Role porque nuestros servicios solo necesitan acceder a recursos
+# de su propio namespace.
+#
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: spring-cloud-kubernetes
   namespace: default
+
+# ════════════════════════════════════════════════════════════════════════════════
+# REGLAS DE PERMISOS
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Cada regla especifica:
+# - apiGroups: Grupo de la API de Kubernetes ("" = core API)
+# - resources: Tipos de recursos (configmaps, services, pods, etc.)
+# - verbs: Acciones permitidas (get, list, watch, create, delete, etc.)
+#
+# PRINCIPIO DE MÍNIMO PRIVILEGIO:
+# Solo damos los permisos estrictamente necesarios. Por ejemplo:
+# - NO damos "create" porque no necesitamos crear ConfigMaps
+# - NO damos "delete" porque no necesitamos borrar nada
+# - Solo get/list/watch para lectura
+#
 rules:
-  # ConfigMaps
-  - apiGroups: [""]
+  # ──────────────────────────────────────────────────────────────────────────────
+  # CONFIGMAPS - Configuración externalizada
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Spring Cloud Kubernetes Config lee configuración de ConfigMaps automáticamente.
+  # Busca ConfigMaps con nombre = spring.application.name (ej: "employee-config")
+  #
+  # Permisos necesarios:
+  # - get: Obtener un ConfigMap específico por nombre
+  # - list: Listar ConfigMaps (para encontrar los que aplican)
+  # - watch: Recibir notificaciones cuando cambian (para reload automático)
+  #
+  - apiGroups: [""]  # "" = Core API (v1)
     resources: ["configmaps"]
     verbs: ["get", "list", "watch"]
-  # Secrets
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # SECRETS - Datos sensibles
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Spring Cloud Kubernetes puede leer Secrets y exponerlos como properties.
+  # Útil para: contraseñas de BD, API keys, certificados TLS.
+  #
+  # SEGURIDAD: En producción, considera si realmente necesitas esto.
+  # Los Secrets deberían estar encriptados (EncryptedSecrets, Vault, etc.)
+  #
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get", "list", "watch"]
-  # Services (para discovery)
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # SERVICES Y ENDPOINTS - Service Discovery
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Spring Cloud Kubernetes Discovery necesita:
+  # - services: Para saber qué servicios existen (nombre, puerto, selector)
+  # - endpoints: Para saber qué pods implementan cada servicio (IPs reales)
+  #
+  # Esto permite que:
+  # - @FeignClient(name = "employee") resuelva a los pods de employee-service
+  # - El load balancer client-side sepa a qué IPs enviar requests
+  #
+  # EJEMPLO:
+  # Service "employee" → Endpoints [10.42.0.15:8081, 10.42.0.16:8081]
+  #
   - apiGroups: [""]
     resources: ["services", "endpoints"]
     verbs: ["get", "list", "watch"]
-  # Pods (para actuales)
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # PODS - Información del pod actual
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Spring Cloud Kubernetes necesita información sobre el pod donde corre:
+  # - Nombre del pod (para logs, métricas)
+  # - Namespace actual
+  # - Labels y annotations
+  #
+  # También se usa para Spring Boot Admin, que descubre servicios listando pods.
+  #
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list", "watch"]
+
 ---
+# ════════════════════════════════════════════════════════════════════════════════
+# RECURSO 3: RoleBinding
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# ¿QUÉ ES UN RoleBinding?
+# ══════════════════════
+# Es el "pegamento" que conecta un ServiceAccount (o usuario/grupo) con un Role.
+# Sin RoleBinding, el Role existe pero nadie puede usarlo.
+#
+# ANALOGÍA:
+# - Role = Llave maestra que abre ciertas puertas
+# - ServiceAccount = Persona que necesita acceso
+# - RoleBinding = Darle la llave a esa persona
+#
+# ROLEBINDING VS CLUSTERROLEBINDING:
+# - RoleBinding: Conecta dentro de un namespace
+# - ClusterRoleBinding: Conecta a nivel de cluster
+#
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: spring-cloud-kubernetes
   namespace: default
+
+# Referencia al Role que queremos otorgar
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: spring-cloud-kubernetes
+  kind: Role  # Podría ser ClusterRole si usáramos uno
+  name: spring-cloud-kubernetes  # Debe coincidir con metadata.name del Role
+
+# A quién le damos este Role
 subjects:
   - kind: ServiceAccount
-    name: spring-cloud-kubernetes
-    namespace: default
+    name: spring-cloud-kubernetes  # Debe coincidir con el ServiceAccount creado
+    namespace: default  # Namespace donde está el ServiceAccount
+
+# ════════════════════════════════════════════════════════════════════════════════
+# CÓMO USAR ESTO EN TUS DEPLOYMENTS
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# En cada Deployment, especifica el ServiceAccount:
+#
+# spec:
+#   template:
+#     spec:
+#       serviceAccountName: spring-cloud-kubernetes  # <-- Esto es lo importante
+#       containers:
+#         - name: mi-app
+#           ...
+#
+# VERIFICAR QUE FUNCIONA:
+# =======================
+# 1. Aplicar este archivo:
+#    kubectl apply -f k8s/rbac.yaml
+#
+# 2. Verificar que se crearon los recursos:
+#    kubectl get serviceaccount spring-cloud-kubernetes
+#    kubectl get role spring-cloud-kubernetes
+#    kubectl get rolebinding spring-cloud-kubernetes
+#
+# 3. Ver los permisos del Role:
+#    kubectl describe role spring-cloud-kubernetes
+#
+# 4. Si un pod tiene errores de permisos, revisar logs:
+#    kubectl logs pod/employee-xxx | grep -i "forbidden\|unauthorized"
+#
+# TROUBLESHOOTING:
+# ================
+# Error: "User system:serviceaccount:default:spring-cloud-kubernetes cannot get configmaps"
+# → El Role no tiene permisos para configmaps, o el RoleBinding no está correcto
+#
+# Error: "serviceaccount spring-cloud-kubernetes not found"
+# → El ServiceAccount no se creó, o está en otro namespace
+#
+# SEGURIDAD EN PRODUCCIÓN:
+# ========================
+# 1. Considera si realmente necesitas acceso a Secrets
+# 2. Si tienes múltiples namespaces, crea RBAC por namespace
+# 3. Usa herramientas como Kyverno o OPA para auditar permisos
+# 4. Revisa periódicamente qué permisos tienen los ServiceAccounts

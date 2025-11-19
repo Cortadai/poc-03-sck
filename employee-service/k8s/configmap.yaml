@@ -1,63 +1,193 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                  CONFIGMAP - EMPLOYEE SERVICE                                ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# ¿QUÉ ES UN CONFIGMAP?
+# ═════════════════════
+# Un ConfigMap almacena datos de configuración no sensibles en pares clave-valor.
+# Permite separar la configuración del código de la aplicación.
+#
+# ¿POR QUÉ CONFIGMAPS EN LUGAR DE VARIABLES DE ENTORNO?
+# ═════════════════════════════════════════════════════
+# 1. Archivos completos: Puedes almacenar application.yml enteros
+# 2. Reload dinámico: Spring Cloud Kubernetes puede recargar sin reiniciar
+# 3. Reutilización: Varios pods pueden compartir el mismo ConfigMap
+# 4. Versionado: kubectl rollout history muestra cambios de config
+#
+# CONFIGMAP VS SECRET:
+# ═══════════════════
+# - ConfigMap: Datos NO sensibles (puertos, URLs, feature flags)
+# - Secret: Datos sensibles (passwords, API keys, certificados)
+#
+# FORMAS DE USAR UN CONFIGMAP:
+# ═══════════════════════════
+# 1. Como variables de entorno (env.valueFrom.configMapKeyRef)
+# 2. Como archivos montados (volumeMounts)  ← Lo que usamos aquí
+# 3. Spring Cloud Kubernetes lo lee automáticamente por nombre
+
 apiVersion: v1
 kind: ConfigMap
+
 metadata:
+  # Nombre del ConfigMap.
+  # Por convención: <app>-config
+  # Spring Cloud Kubernetes busca ConfigMaps que coincidan con spring.application.name
   name: employee-config
   namespace: default
   labels:
     app: employee
+
+# ════════════════════════════════════════════════════════════════════════════════
+# DATA - Contenido del ConfigMap
+# ════════════════════════════════════════════════════════════════════════════════
+# Cada entrada en data se convierte en un archivo cuando se monta como volumen.
+# - key: nombre del archivo
+# - value: contenido del archivo
+#
+# En este caso: data.application.yml → /config/application.yml
+#
 data:
+  # El pipe (|) indica bloque literal YAML multi-línea.
+  # Todo el contenido hasta el próximo key se incluye como valor.
   application.yml: |
-    # ==========================================
-    # Employee Service - Configuración K8s
-    # Se carga ADEMÁS de application.yml base
-    # ==========================================
-    
+    # ══════════════════════════════════════════════════════════════════════════
+    # CONFIGURACIÓN DE KUBERNETES PARA EMPLOYEE SERVICE
+    # ══════════════════════════════════════════════════════════════════════════
+    # Esta configuración se AÑADE a application.yml del JAR.
+    # Tiene mayor prioridad, por lo que sobreescribe valores duplicados.
+    #
+    # ORDEN DE CARGA (menor a mayor prioridad):
+    # 1. classpath:/application.yml (dentro del JAR)
+    # 2. classpath:/application-local-k8s.yml (dentro del JAR)
+    # 3. file:/config/application.yml (este ConfigMap montado)
+
+    # Puerto del servidor Spring Boot
     server:
       port: 8081
-    
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # SPRING CLOUD KUBERNETES
+    # ══════════════════════════════════════════════════════════════════════════
     spring:
       cloud:
         kubernetes:
+          # SERVICE DISCOVERY
+          # ══════════════════
+          # Permite resolver nombres de servicio (employee, department)
+          # a IPs de pods usando la API de Kubernetes.
           discovery:
             enabled: true
-            all-namespaces: false  # Solo namespace 'default'
+            # false = solo busca en el namespace actual
+            # true = busca en todos los namespaces (requiere más permisos RBAC)
+            all-namespaces: false
+
+          # CONFIG
+          # ══════
+          # Lee configuración adicional de ConfigMaps automáticamente.
+          # Busca ConfigMaps con nombre = spring.application.name
           config:
             enabled: true
+
+          # RELOAD
+          # ══════
+          # Permite recargar configuración cuando el ConfigMap cambia.
+          # Sin reiniciar el pod.
           reload:
-            enabled: true  # Recarga automática si cambia ConfigMap
+            enabled: true
+            # event = usa Kubernetes Watch API (notificación push)
+            # polling = verifica periódicamente (menos eficiente)
             mode: event
+            # refresh = recarga beans con @RefreshScope
+            # restart_context = reinicia contexto Spring completo
             strategy: refresh
-    
-    # Logging para K8s
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # LOGGING
+    # ══════════════════════════════════════════════════════════════════════════
+    # Configuración de niveles de log para debugging en Kubernetes.
     logging:
       level:
         root: INFO
+        # DEBUG para nuestro código
         com.cortadai: DEBUG
+        # DEBUG para Spring Cloud Kubernetes (ver service discovery)
         org.springframework.cloud.kubernetes: DEBUG
+
+      # Patrón de log con tracing
+      # %X{traceId} y %X{spanId} se llenan automáticamente por Micrometer Tracing
       pattern:
-        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
-    
-    # Actuator endpoints para K8s
+        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [employee] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # ACTUATOR - Endpoints de gestión
+    # ══════════════════════════════════════════════════════════════════════════
     management:
       endpoints:
         web:
+          # Expone todos los endpoints (* = health, info, metrics, etc.)
+          # En producción, limitar a los necesarios
           exposure:
             include: "*"
           base-path: /actuator
+
       endpoint:
         health:
+          # Habilita probes de Kubernetes
           probes:
             enabled: true
+          # Muestra detalles de cada health indicator
+          # always = siempre (desarrollo)
+          # when_authorized = solo con auth (producción)
           show-details: always
+
       health:
+        # Habilita endpoints específicos de Kubernetes:
+        # - /actuator/health/liveness (para livenessProbe)
+        # - /actuator/health/readiness (para readinessProbe)
         livenessState:
           enabled: true
         readinessState:
           enabled: true
-      # ✅ AÑADIDO: Configuración de Zipkin tracing
+
+      # ══════════════════════════════════════════════════════════════════════
+      # TRACING - Distributed tracing con Zipkin
+      # ══════════════════════════════════════════════════════════════════════
       tracing:
         sampling:
-          probability: 1.0  # 100% sampling en desarrollo
+          # Porcentaje de requests a tracear
+          # 1.0 = 100% (desarrollo)
+          # En producción usar 0.1 (10%) para no sobrecargar
+          probability: 1.0
+
       zipkin:
         tracing:
+          # URL del servidor Zipkin
+          # "zipkin" se resuelve via DNS de Kubernetes al Service zipkin
           endpoint: http://zipkin:9411/api/v2/spans
+
+# ════════════════════════════════════════════════════════════════════════════════
+# COMANDOS ÚTILES
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Aplicar el ConfigMap:
+#   kubectl apply -f employee-service/k8s/configmap.yaml
+#
+# Ver contenido del ConfigMap:
+#   kubectl get configmap employee-config -o yaml
+#
+# Editar ConfigMap directamente (hot reload):
+#   kubectl edit configmap employee-config
+#
+# Ver si Spring recargó la config:
+#   kubectl logs pod/employee-xxx | grep -i "refresh\|reload"
+#
+# TROUBLESHOOTING:
+# ════════════════
+# La app no ve los cambios del ConfigMap:
+#   → Verifica que reload.enabled=true
+#   → Verifica que el bean usa @RefreshScope
+#   → O reinicia el pod: kubectl rollout restart deployment employee
+#
+# Error "ConfigMap not found":
+#   → Verifica que el nombre coincide con spring.application.name
+#   → O con el nombre en volumeMounts del Deployment

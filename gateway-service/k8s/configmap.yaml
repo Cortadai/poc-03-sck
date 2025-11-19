@@ -1,55 +1,78 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    CONFIGMAP - GATEWAY SERVICE                               ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Este ConfigMap es especial porque contiene la configuración de RUTAS del Gateway.
+# Las rutas definen cómo el Gateway enruta requests a los servicios backend.
+#
+# Ver employee-service/k8s/configmap.yaml para explicación de conceptos de ConfigMap.
+
 apiVersion: v1
 kind: ConfigMap
+
 metadata:
   name: gateway-config
   namespace: default
   labels:
     app: gateway
+
 data:
   application.yml: |
-    # ==========================================
-    # Gateway Service - Configuración K8s
-    # Se carga ADEMÁS de application.yml base
-    # ==========================================
-    
     server:
       port: 8080
-    
+
     spring:
       cloud:
         kubernetes:
           discovery:
             enabled: true
-            all-namespaces: false  # Solo namespace 'default'
+            all-namespaces: false
           config:
             enabled: true
           reload:
-            enabled: true  # Recarga automática si cambia ConfigMap
+            enabled: true
             mode: event
             strategy: refresh
-        
-        # Gateway - Routing con Service Discovery
+
+        # ══════════════════════════════════════════════════════════════════════
+        # SPRING CLOUD GATEWAY - Configuración de rutas
+        # ══════════════════════════════════════════════════════════════════════
+        # El Gateway enruta requests basándose en predicados (Path, Host, etc.)
+        # y puede aplicar filtros (AddHeader, RateLimit, etc.)
         gateway:
           server:
             webmvc:
               routes:
-                # Employee Service
+                # ────────────────────────────────────────────────────────────────
+                # RUTA: Employee Service
+                # ────────────────────────────────────────────────────────────────
+                # Requests a /employees/** → employee-service
                 - id: employee-service
+                  # lb:// = Load Balanced
+                  # "employee" es el nombre del Service de Kubernetes
+                  # Spring Cloud Kubernetes lo resuelve a las IPs de los pods
                   uri: lb://employee
                   predicates:
+                    # Coincide si el path empieza con /employees
                     - Path=/employees/**
-                # Department Service
+
+                # ────────────────────────────────────────────────────────────────
+                # RUTA: Department Service
+                # ────────────────────────────────────────────────────────────────
                 - id: department-service
                   uri: lb://department
                   predicates:
                     - Path=/departments/**
-                # Organization Service
+
+                # ────────────────────────────────────────────────────────────────
+                # RUTA: Organization Service
+                # ────────────────────────────────────────────────────────────────
                 - id: organization-service
                   uri: lb://organization
                   predicates:
                     - Path=/organizations/**
-    
-    # Logging para K8s
+
+    # Logging con tracing
     logging:
       level:
         root: INFO
@@ -57,9 +80,9 @@ data:
         org.springframework.cloud.gateway: DEBUG
         org.springframework.cloud.kubernetes: DEBUG
       pattern:
-        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
-    
-    # Actuator endpoints para K8s
+        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [gateway] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
+
+    # Actuator para probes y monitorización
     management:
       endpoints:
         web:
@@ -71,17 +94,35 @@ data:
           probes:
             enabled: true
           show-details: always
-        gateway:  # ✅ CRÍTICO - Sin esto no funciona /actuator/gateway/routes
+        # Endpoint para ver rutas del Gateway
+        gateway:
           enabled: true
       health:
         livenessState:
           enabled: true
         readinessState:
           enabled: true
-      # ✅ AÑADIDO: Configuración de Zipkin tracing
+      # Tracing con Zipkin
       tracing:
         sampling:
-          probability: 1.0  # 100% sampling en desarrollo
+          probability: 1.0
       zipkin:
         tracing:
           endpoint: http://zipkin:9411/api/v2/spans
+
+# ════════════════════════════════════════════════════════════════════════════════
+# PREDICADOS DISPONIBLES
+# ════════════════════════════════════════════════════════════════════════════════
+# - Path=/api/**          → Coincide por path
+# - Host=**.example.com   → Coincide por host header
+# - Method=GET,POST       → Coincide por método HTTP
+# - Header=X-Custom       → Coincide si existe el header
+# - Query=param           → Coincide si existe query param
+#
+# FILTROS DISPONIBLES
+# ════════════════════════════════════════════════════════════════════════════════
+# - AddRequestHeader=X-Foo, Bar    → Añade header a request
+# - AddResponseHeader=X-Foo, Bar   → Añade header a response
+# - StripPrefix=1                  → Quita N segmentos del path
+# - RewritePath=/foo/(?<segment>.*), /$\{segment}  → Reescribe path
+# - CircuitBreaker=myCircuitBreaker → Aplica circuit breaker

@@ -1,34 +1,38 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                  CONFIGMAP - DEPARTMENT SERVICE                              ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Configuración específica de Kubernetes para department-service.
+# Ver employee-service/k8s/configmap.yaml para explicación completa.
+
 apiVersion: v1
 kind: ConfigMap
+
 metadata:
   name: department-config
   namespace: default
   labels:
     app: department
+
 data:
   application.yml: |
-    # ==========================================
-    # Department Service - Configuración K8s
-    # Se carga ADEMÁS de application.yml base
-    # ==========================================
-    
     server:
       port: 8082
-    
+
     spring:
       cloud:
         kubernetes:
           discovery:
             enabled: true
-            all-namespaces: false  # Solo namespace 'default'
+            all-namespaces: false
           config:
             enabled: true
           reload:
-            enabled: true  # Recarga automática si cambia ConfigMap
+            enabled: true
             mode: event
             strategy: refresh
-    
-    # Logging para K8s
+
+    # Logging con nombre de servicio en patrón
     logging:
       level:
         root: INFO
@@ -36,8 +40,8 @@ data:
         org.springframework.cloud.kubernetes: DEBUG
       pattern:
         console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
-    
-    # Actuator endpoints para K8s
+
+    # Actuator para probes y monitorización
     management:
       endpoints:
         web:
@@ -54,10 +58,10 @@ data:
           enabled: true
         readinessState:
           enabled: true
-      # ✅ AÑADIDO: Configuración de Zipkin tracing
+      # Tracing con Zipkin
       tracing:
         sampling:
-          probability: 1.0  # 100% sampling en desarrollo
+          probability: 1.0
       zipkin:
         tracing:
           endpoint: http://zipkin:9411/api/v2/spans

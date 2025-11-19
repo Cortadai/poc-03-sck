@@ -1,17 +1,67 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    SERVICE - ADMIN SERVICE (NODEPORT)                        ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Service NodePort para acceder a la UI de Spring Boot Admin desde fuera del cluster.
+# Spring Boot Admin es una herramienta de monitorización para aplicaciones Spring Boot.
+#
+# ACCESO:
+# ═══════
+# - UI Web: http://localhost:30090
+# - Actuator interno: http://admin:9090/actuator
+#
+# Ver gateway-service/k8s/service.yaml para explicación completa de NodePort.
+
 apiVersion: v1
 kind: Service
+
 metadata:
   name: admin
   namespace: default
   labels:
     app: admin
+
 spec:
-  type: NodePort  # ✅ NodePort para acceso externo desde tu máquina
+  # NodePort para acceso externo - queremos ver la UI desde el navegador
+  # Similar a gateway (30080) y zipkin (30411)
+  type: NodePort
+
   selector:
     app: admin
+
   ports:
     - name: http
-      port: 9090        # ✅ Puerto del servicio
-      targetPort: 9090  # ✅ Puerto del contenedor
-      nodePort: 30090   # ✅ Puerto externo (30090 para el admin)
+      port: 9090        # Puerto interno (lo que usan otros servicios)
+      targetPort: 9090  # Puerto del container (Spring Boot Admin default)
+      nodePort: 30090   # Puerto externo (para acceso desde tu máquina)
       protocol: TCP
+
+# ════════════════════════════════════════════════════════════════════════════════
+# SPRING BOOT ADMIN
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# ¿QUÉ ES?
+# ════════
+# Una UI web para monitorizar y gestionar aplicaciones Spring Boot.
+# Se conecta a los endpoints /actuator de cada servicio.
+#
+# FUNCIONALIDADES:
+# ════════════════
+# - Ver estado de salud de todos los servicios
+# - Consultar métricas (memoria, CPU, threads)
+# - Ver logs en tiempo real
+# - Cambiar niveles de logging dinámicamente
+# - Ver endpoints expuestos
+# - Monitorizar circuit breakers
+#
+# DESCUBRIMIENTO:
+# ═══════════════
+# Admin Server usa Spring Cloud Kubernetes para descubrir automáticamente
+# los servicios que tengan la label: spring-boot: "true"
+# Por eso todos los services tienen esa label en metadata.
+#
+# USO:
+# ════
+# 1. kubectl apply -f admin-service/k8s/
+# 2. Abre http://localhost:30090
+# 3. Verás todos los servicios registrados con sus detalles

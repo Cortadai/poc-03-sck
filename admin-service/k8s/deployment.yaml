@@ -1,35 +1,55 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    DEPLOYMENT - ADMIN SERVICE                                ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Admin-service es el servidor Spring Boot Admin para monitorización centralizada.
+# Descubre automáticamente los servicios via Spring Cloud Kubernetes.
+#
+# PARTICULARIDADES:
+# - Solo 1 réplica (no necesita HA, es para monitorización)
+# - Puerto 9090 (diferente del estándar 8080)
+# - Usa Secrets para configuración sensible
+#
+# Ver employee-service/k8s/deployment.yaml para explicación completa de Deployments.
+
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: admin
   namespace: default
   labels:
     app: admin
     version: v1
+
 spec:
+  # Solo 1 réplica - el Admin Server es para desarrollo/monitorización
+  # No necesita alta disponibilidad
   replicas: 1
+
   selector:
     matchLabels:
       app: admin
+
   template:
     metadata:
       labels:
         app: admin
         version: v1
+
     spec:
       serviceAccountName: spring-cloud-kubernetes
+
       containers:
         - name: admin
           image: admin-service:latest
           imagePullPolicy: Never
+
           ports:
             - name: http
-              containerPort: 9090
+              containerPort: 9090  # Puerto estándar de Spring Boot Admin
               protocol: TCP
 
-          # ==========================================
-          # Variables de entorno
-          # ==========================================
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "local-k8s"
@@ -37,6 +57,7 @@ spec:
               value: "classpath:/application.yml,classpath:/application-local-k8s.yml,file:/config/application.yml"
             - name: JAVA_OPTS
               value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+            # Variables desde Secret
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
@@ -48,9 +69,6 @@ spec:
                   name: app-secrets
                   key: API_KEY
 
-          # ==========================================
-          # Recursos
-          # ==========================================
           resources:
             requests:
               memory: "512Mi"
@@ -59,9 +77,6 @@ spec:
               memory: "1Gi"
               cpu: "1000m"
 
-          # ==========================================
-          # Liveness Probe
-          # ==========================================
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -71,9 +86,6 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Readiness Probe
-          # ==========================================
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -83,17 +95,11 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Montaje del ConfigMap
-          # ==========================================
           volumeMounts:
             - name: config-volume
               mountPath: /config
               readOnly: true
 
-      # ==========================================
-      # Volúmenes
-      # ==========================================
       volumes:
         - name: config-volume
           configMap:

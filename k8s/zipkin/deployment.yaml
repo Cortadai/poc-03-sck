@@ -1,30 +1,78 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    DEPLOYMENT - ZIPKIN (TRACING)                             ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Zipkin es el servidor de distributed tracing que recoge y visualiza
+# los spans enviados por los microservicios.
+#
+# ¿QUÉ ES DISTRIBUTED TRACING?
+# ═══════════════════════════
+# Permite seguir una request a través de múltiples servicios.
+# Cada servicio añade un "span" con información de timing y contexto.
+# Zipkin recolecta todos los spans y los muestra en una UI.
+#
+# FLUJO DE DATOS:
+# ═══════════════
+# Request → Gateway → Organization → Department → Employee
+#              ↓           ↓             ↓            ↓
+#           [span]      [span]        [span]       [span]
+#              └───────────┴─────────────┴────────────┘
+#                              │
+#                              ▼
+#                          ZIPKIN
+#                      (recolecta spans)
+#
+# ACCESO A LA UI:
+# ═══════════════
+# http://localhost:30411 (via NodePort)
+# kubectl port-forward svc/zipkin 9411:9411 (alternativa)
+#
+# ALMACENAMIENTO:
+# ═══════════════
+# Por defecto usa almacenamiento en memoria (se pierde al reiniciar).
+# En producción, configura: MySQL, Elasticsearch, Cassandra.
+
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: zipkin
   namespace: default
   labels:
     app: zipkin
+
 spec:
+  # Solo 1 réplica - en desarrollo no necesita HA
+  # Para producción, considera Jaeger o backend distribuido
   replicas: 1
+
   selector:
     matchLabels:
       app: zipkin
+
   template:
     metadata:
       labels:
         app: zipkin
+
     spec:
       containers:
         - name: zipkin
+          # Imagen oficial de Zipkin
+          # Alternativas: jaegertracing/all-in-one, grafana/tempo
           image: openzipkin/zipkin:latest
+
           ports:
             - name: http
-              containerPort: 9411
+              containerPort: 9411  # Puerto estándar de Zipkin
               protocol: TCP
+
           env:
+            # Memoria reducida porque es solo para desarrollo
             - name: JAVA_OPTS
               value: "-Xms256m -Xmx512m"
+
+          # Recursos menores que los servicios de negocio
           resources:
             requests:
               memory: "256Mi"
@@ -32,15 +80,41 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+
+          # Probes simples usando el endpoint /health de Zipkin
           livenessProbe:
             httpGet:
               path: /health
               port: 9411
             initialDelaySeconds: 30
             periodSeconds: 10
+
           readinessProbe:
             httpGet:
               path: /health
               port: 9411
             initialDelaySeconds: 15
             periodSeconds: 5
+
+# ════════════════════════════════════════════════════════════════════════════════
+# CONFIGURACIÓN AVANZADA (para producción)
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Con Elasticsearch como backend:
+#   env:
+#     - name: STORAGE_TYPE
+#       value: elasticsearch
+#     - name: ES_HOSTS
+#       value: http://elasticsearch:9200
+#
+# Con MySQL:
+#   env:
+#     - name: STORAGE_TYPE
+#       value: mysql
+#     - name: MYSQL_HOST
+#       value: mysql
+#     - name: MYSQL_USER
+#       valueFrom:
+#         secretKeyRef:
+#           name: zipkin-secrets
+#           key: mysql-user

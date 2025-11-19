@@ -1,35 +1,48 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                  DEPLOYMENT - DEPARTMENT SERVICE                             ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Department-service es un servicio intermedio que llama a employee-service.
+# Implementa Circuit Breaker para resiliencia.
+#
+# PARTICULARIDAD: Este Deployment incluye variables de entorno desde Secrets.
+# Ver employee-service/k8s/deployment.yaml para explicación completa de Deployments.
+
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: department
   namespace: default
   labels:
     app: department
     version: v1
+
 spec:
   replicas: 2
   selector:
     matchLabels:
       app: department
+
   template:
     metadata:
       labels:
         app: department
         version: v1
+
     spec:
       serviceAccountName: spring-cloud-kubernetes
+
       containers:
         - name: department
           image: department-service:latest
           imagePullPolicy: Never
+
           ports:
             - name: http
               containerPort: 8082
               protocol: TCP
 
-          # ==========================================
-          # Variables de entorno
-          # ==========================================
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "local-k8s"
@@ -37,20 +50,31 @@ spec:
               value: "classpath:/application.yml,classpath:/application-local-k8s.yml,file:/config/application.yml"
             - name: JAVA_OPTS
               value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+            # ════════════════════════════════════════════════════════════════════
+            # VARIABLES DESDE SECRETS
+            # ════════════════════════════════════════════════════════════════════
+            # A diferencia de ConfigMaps, los Secrets almacenan datos sensibles.
+            # Kubernetes los maneja de forma más segura (base64, RBAC estricto).
+            #
+            # El Secret "app-secrets" debe existir antes de crear el Deployment:
+            #   kubectl create secret generic app-secrets \
+            #     --from-literal=JWT_SECRET=mi-secreto \
+            #     --from-literal=API_KEY=mi-api-key
+            #
+            # O usando SealedSecrets para GitOps (ver k8s/sealed-app-secret.yaml)
+            #
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: app-secrets
-                  key: JWT_SECRET
+                  name: app-secrets  # Nombre del Secret
+                  key: JWT_SECRET    # Key dentro del Secret
             - name: API_KEY
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
                   key: API_KEY
 
-          # ==========================================
-          # Recursos
-          # ==========================================
           resources:
             requests:
               memory: "512Mi"
@@ -59,9 +83,6 @@ spec:
               memory: "1Gi"
               cpu: "1000m"
 
-          # ==========================================
-          # Liveness Probe
-          # ==========================================
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -71,9 +92,6 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Readiness Probe
-          # ==========================================
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -83,17 +101,11 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Montaje del ConfigMap
-          # ==========================================
           volumeMounts:
             - name: config-volume
               mountPath: /config
               readOnly: true
 
-      # ==========================================
-      # Volúmenes
-      # ==========================================
       volumes:
         - name: config-volume
           configMap:

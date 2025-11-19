@@ -1,43 +1,52 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                CONFIGMAP - ORGANIZATION SERVICE                              ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Configuración específica de Kubernetes para organization-service.
+# Ver employee-service/k8s/configmap.yaml para explicación completa.
+#
+# PARTICULARIDADES:
+# - Es el servicio más complejo (llama a department y employee)
+# - Implementa múltiples Circuit Breakers
+# - Necesita tracing para seguir requests cascadeados
+
 apiVersion: v1
 kind: ConfigMap
+
 metadata:
   name: organization-config
   namespace: default
   labels:
     app: organization
+
 data:
   application.yml: |
-    # ==========================================
-    # Organization Service - Configuración K8s
-    # Se carga ADEMÁS de application.yml base
-    # ==========================================
-    
     server:
       port: 8083
-    
+
     spring:
       cloud:
         kubernetes:
           discovery:
             enabled: true
-            all-namespaces: false  # Solo namespace 'default'
+            all-namespaces: false
           config:
             enabled: true
           reload:
-            enabled: true  # Recarga automática si cambia ConfigMap
+            enabled: true
             mode: event
             strategy: refresh
-    
-    # Logging para K8s
+
+    # Logging con nombre de servicio en patrón
     logging:
       level:
         root: INFO
         com.cortadai: DEBUG
         org.springframework.cloud.kubernetes: DEBUG
       pattern:
-        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
-    
-    # Actuator endpoints para K8s
+        console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [organization] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"
+
+    # Actuator para probes y monitorización
     management:
       endpoints:
         web:
@@ -54,10 +63,27 @@ data:
           enabled: true
         readinessState:
           enabled: true
-      # ✅ Configuración de Zipkin tracing
+      # Tracing con Zipkin - crítico para seguir requests cascadeados
       tracing:
         sampling:
-          probability: 1.0  # 100% sampling en desarrollo
+          probability: 1.0
       zipkin:
         tracing:
           endpoint: http://zipkin:9411/api/v2/spans
+
+# ════════════════════════════════════════════════════════════════════════════════
+# IMPORTANCIA DEL TRACING EN ORGANIZATION
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Organization genera los traces más complejos porque:
+#
+# Request entrante:
+# └─ Span: organization-service
+#    ├─ Span: department-service
+#    │  └─ Span: employee-service
+#    └─ Span: employee-service (llamada directa)
+#
+# En Zipkin puedes ver todo el árbol de llamadas y diagnosticar:
+# - Qué servicio tarda más
+# - Dónde fallan las requests
+# - Cómo se propagan los errores

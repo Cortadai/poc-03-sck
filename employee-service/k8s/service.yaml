@@ -1,18 +1,214 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    SERVICE - EMPLOYEE SERVICE                                ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# ¿QUÉ ES UN SERVICE?
+# ═══════════════════
+# Un Service es una abstracción que define un conjunto lógico de pods y una política
+# de acceso a ellos. Proporciona:
+# - IP estable (los pods cambian de IP al recrearse, el Service no)
+# - DNS interno (employee.default.svc.cluster.local)
+# - Load balancing entre pods
+#
+# ¿POR QUÉ NECESITAMOS UN SERVICE?
+# ════════════════════════════════
+# Los pods son efímeros: nacen, mueren y cambian de IP constantemente.
+# El Service actúa como "fachada" estable que siempre apunta a los pods sanos.
+#
+# ANALOGÍA:
+# - Pods = Empleados que van y vienen
+# - Service = Recepción que siempre sabe a quién dirigir las llamadas
+#
+# RELACIÓN CON OTROS RECURSOS:
+# ═══════════════════════════
+# Service ──selector: app=employee──► Pods (del Deployment employee)
+#
+# El Service "descubre" los pods usando el selector (labels).
+# Si un pod tiene el label app=employee, el Service lo incluye automáticamente.
+
 apiVersion: v1
 kind: Service
+
+# ════════════════════════════════════════════════════════════════════════════════
+# METADATA
+# ════════════════════════════════════════════════════════════════════════════════
 metadata:
+  # Nombre del Service. Este nombre se convierte en:
+  # - DNS interno: employee.default.svc.cluster.local
+  # - Alias corto: employee (dentro del mismo namespace)
+  #
+  # Los otros servicios llaman a este usando el nombre:
+  # http://employee:8081/employees
   name: employee
   namespace: default
+
   labels:
     app: employee
+    # Este label indica que es una app Spring Boot.
+    # Spring Boot Admin lo usa para auto-descubrimiento.
     spring-boot: "true"
+
+# ════════════════════════════════════════════════════════════════════════════════
+# SPEC - Especificación del Service
+# ════════════════════════════════════════════════════════════════════════════════
 spec:
-  type: ClusterIP  # ✅ Solo interno (correcto para comunicación entre servicios)
+  # ──────────────────────────────────────────────────────────────────────────────
+  # TIPO DE SERVICE
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Define cómo se expone el Service. Tipos principales:
+  #
+  # ClusterIP (default): Solo accesible dentro del cluster
+  #   - Otros pods pueden acceder via DNS interno
+  #   - NO accesible desde fuera del cluster
+  #   - Ideal para servicios backend
+  #
+  # NodePort: Expone un puerto en todos los nodos
+  #   - Accesible desde fuera: <NodeIP>:<NodePort>
+  #   - Puerto en rango 30000-32767
+  #   - Útil para desarrollo local
+  #
+  # LoadBalancer: Provisiona load balancer externo
+  #   - Depende del cloud provider (AWS ELB, GCP LB, etc.)
+  #   - Crea IP pública automáticamente
+  #   - El más caro, uno por servicio
+  #
+  # ExternalName: Alias DNS a servicio externo
+  #   - Para integrar servicios fuera del cluster
+  #
+  # USAMOS ClusterIP PORQUE:
+  # employee-service es un servicio backend que solo necesita ser llamado
+  # por otros servicios (department, organization). No necesita acceso externo.
+  # El acceso externo se hace a través del Gateway (que sí tiene NodePort).
+  #
+  type: ClusterIP
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # SELECTOR - Qué pods forman parte del Service
+  # ──────────────────────────────────────────────────────────────────────────────
+  # El Service monitorea constantemente los pods que coinciden con este selector.
+  # Cuando un pod nuevo con app=employee aparece, se añade automáticamente.
+  # Cuando un pod muere o su readiness probe falla, se elimina del Service.
+  #
+  # IMPORTANTE: Debe coincidir con los labels del Deployment template.
+  #
   selector:
     app: employee
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # PUERTOS
+  # ──────────────────────────────────────────────────────────────────────────────
   ports:
-    - name: http
-      port: 8081        # ✅ Puerto del servicio (lo que otros llaman)
-      targetPort: 8081  # ✅ Puerto del contenedor (donde escucha la app)
+    - name: http  # Nombre del puerto (para referencia y documentación)
+
+      # Puerto del Service: Lo que los clientes usan para conectar
+      # Otros servicios llaman a: http://employee:8081
+      port: 8081
+
+      # Puerto del container: Donde realmente escucha la aplicación
+      # Debe coincidir con containerPort del Deployment
+      # Puede ser diferente a port (ej: port: 80, targetPort: 8081)
+      targetPort: 8081
+
       protocol: TCP
-  sessionAffinity: None  # Round-robin entre pods
+
+  # ──────────────────────────────────────────────────────────────────────────────
+  # SESSION AFFINITY
+  # ──────────────────────────────────────────────────────────────────────────────
+  # Cómo distribuir requests entre pods.
+  #
+  # None (default): Round-robin puro
+  #   - Cada request va a un pod diferente
+  #   - Mejor distribución de carga
+  #   - Requiere que la app sea stateless
+  #
+  # ClientIP: Sticky sessions basadas en IP del cliente
+  #   - Mismo cliente siempre va al mismo pod
+  #   - Útil para apps con estado en memoria
+  #   - timeoutSeconds configurable (default 3h)
+  #
+  # USAMOS None PORQUE:
+  # Spring Boot es stateless. No mantenemos sesión en memoria.
+  # Round-robin distribuye mejor la carga entre réplicas.
+  #
+  sessionAffinity: None
+
+# ════════════════════════════════════════════════════════════════════════════════
+# CÓMO FUNCIONA EL DNS INTERNO
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Kubernetes crea automáticamente entradas DNS para cada Service:
+#
+# FORMATO COMPLETO:
+#   <service>.<namespace>.svc.cluster.local
+#   employee.default.svc.cluster.local
+#
+# ALIAS CORTOS (dentro del mismo namespace):
+#   employee
+#   employee.default
+#
+# RESOLUCIÓN:
+# Cuando department-service llama a http://employee:8081, el DNS del cluster
+# resuelve "employee" a la IP del Service (ClusterIP).
+# El Service entonces enruta al pod correspondiente.
+#
+# EJEMPLO DE FEIGN CLIENT:
+#   @FeignClient(name = "employee")  // Usa el nombre del Service
+#   public interface EmployeeClient {
+#       @GetMapping("/employees")
+#       List<Employee> getAll();
+#   }
+#
+# Spring Cloud Kubernetes resuelve "employee" usando el DNS de Kubernetes.
+
+# ════════════════════════════════════════════════════════════════════════════════
+# ENDPOINTS - Lo que el Service administra internamente
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Kubernetes crea automáticamente un recurso Endpoints con el mismo nombre
+# que contiene las IPs de los pods que coinciden con el selector.
+#
+# Ver endpoints:
+#   kubectl get endpoints employee
+#
+# Salida ejemplo:
+#   NAME       ENDPOINTS                           AGE
+#   employee   10.42.0.15:8081,10.42.0.16:8081     5m
+#
+# Estas son las IPs reales de los pods. El Service load-balancea entre ellas.
+
+# ════════════════════════════════════════════════════════════════════════════════
+# COMANDOS ÚTILES
+# ════════════════════════════════════════════════════════════════════════════════
+#
+# Aplicar el Service:
+#   kubectl apply -f employee-service/k8s/service.yaml
+#
+# Ver el Service:
+#   kubectl get service employee
+#   kubectl describe service employee
+#
+# Ver endpoints (IPs de pods):
+#   kubectl get endpoints employee
+#
+# Probar conectividad desde otro pod:
+#   kubectl run test --rm -it --image=alpine -- sh
+#   # Dentro del pod:
+#   apk add curl
+#   curl http://employee:8081/actuator/health
+#
+# Debug DNS:
+#   kubectl run test --rm -it --image=alpine -- nslookup employee
+#
+# TROUBLESHOOTING:
+# ════════════════
+# Service sin endpoints:
+#   → Los pods no tienen los labels correctos, o no están ready
+#   → Verifica: kubectl get pods -l app=employee
+#
+# Connection refused:
+#   → El targetPort no coincide con el containerPort del pod
+#   → O la app no está escuchando en ese puerto
+#
+# DNS no resuelve:
+#   → CoreDNS puede tener problemas
+#   → Verifica: kubectl get pods -n kube-system -l k8s-app=kube-dns

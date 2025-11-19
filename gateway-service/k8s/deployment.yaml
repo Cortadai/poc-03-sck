@@ -1,35 +1,51 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║                    DEPLOYMENT - GATEWAY SERVICE                              ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# El Gateway es el punto de entrada único a la arquitectura de microservicios.
+# Enruta requests a los servicios backend (employee, department, organization).
+#
+# Ver employee-service/k8s/deployment.yaml para explicación detallada de
+# conceptos de Deployment (replicas, probes, resources, etc.)
+
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: gateway
   namespace: default
   labels:
     app: gateway
     version: v1
+
 spec:
+  # 2 réplicas para alta disponibilidad del punto de entrada
   replicas: 2
+
   selector:
     matchLabels:
       app: gateway
+
   template:
     metadata:
       labels:
         app: gateway
         version: v1
+
     spec:
+      # ServiceAccount con permisos RBAC para service discovery
       serviceAccountName: spring-cloud-kubernetes
+
       containers:
         - name: gateway
           image: gateway-service:latest
-          imagePullPolicy: Never
+          imagePullPolicy: Never  # Desarrollo local
+
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 8080  # Puerto estándar HTTP
               protocol: TCP
 
-          # ==========================================
-          # Variables de entorno
-          # ==========================================
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "local-k8s"
@@ -38,9 +54,6 @@ spec:
             - name: JAVA_OPTS
               value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
 
-          # ==========================================
-          # Recursos
-          # ==========================================
           resources:
             requests:
               memory: "512Mi"
@@ -49,9 +62,8 @@ spec:
               memory: "1Gi"
               cpu: "1000m"
 
-          # ==========================================
-          # Liveness Probe
-          # ==========================================
+          # Probes para Kubernetes
+          # Ver employee-service para explicación detallada
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
@@ -61,9 +73,6 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Readiness Probe
-          # ==========================================
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -73,17 +82,11 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
 
-          # ==========================================
-          # Montaje del ConfigMap
-          # ==========================================
           volumeMounts:
             - name: config-volume
               mountPath: /config
               readOnly: true
 
-      # ==========================================
-      # Volúmenes
-      # ==========================================
       volumes:
         - name: config-volume
           configMap:
