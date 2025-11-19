@@ -1,81 +1,229 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<!--
+    ╔══════════════════════════════════════════════════════════════════════════════╗
+    ║                         GATEWAY SERVICE - MÓDULO HIJO                         ║
+    ╚══════════════════════════════════════════════════════════════════════════════╝
+
+    El API Gateway es el PUNTO DE ENTRADA ÚNICO a la arquitectura de microservicios.
+    Todas las peticiones externas pasan por aquí antes de llegar a los servicios.
+
+    ARQUITECTURA:
+    ═════════════
+                                        ┌──► employee-service (8081)
+    Internet ──► Gateway (8080) ────────┼──► department-service (8082)
+                                        └──► organization-service (8083)
+
+    RESPONSABILIDADES:
+    ══════════════════
+    1. ROUTING: Enruta /employees/** → employee-service, etc.
+    2. LOAD BALANCING: Distribuye carga entre réplicas del servicio destino
+    3. CROSS-CUTTING CONCERNS: Logging, autenticación, rate limiting
+    4. TRACING: Inicia el trace (TraceId) para toda la transacción
+
+    ¿POR QUÉ UN API GATEWAY?
+    ════════════════════════
+    Sin Gateway, los clientes necesitarían conocer las URLs de cada microservicio
+    y manejar concerns como autenticación repetidamente. El Gateway:
+    - Oculta la arquitectura interna
+    - Centraliza autenticación y autorización
+    - Facilita versionado de APIs
+    - Habilita canary deployments y A/B testing
+
+    SPRING CLOUD GATEWAY:
+    ════════════════════
+    Este proyecto usa Spring Cloud Gateway con Spring MVC (WebMVC), no WebFlux.
+    La versión WebMVC es más familiar para desarrolladores Spring tradicionales
+    y permite usar bibliotecas bloqueantes.
+
+    IMPORTANTE: Este servicio NO llama directamente a los servicios downstream.
+    Solo los enruta usando el load balancer de Spring Cloud Kubernetes.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        REFERENCIA AL PROYECTO PADRE
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <parent>
-        <groupId>com.entelgy</groupId>
+        <groupId>com.cortadai</groupId>
         <artifactId>poc-03-sck</artifactId>
         <version>1.0.0</version>
     </parent>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        COORDENADAS DEL MÓDULO
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <artifactId>gateway-service</artifactId>
-    <name>gateway-service</name>
-    <description>Servicio Spring Boot (módulo hijo)</description>
-
-    <properties>
-        <java.version>21</java.version>
-        <lombok.version>1.18.36</lombok.version>
-    </properties>
+    <name>Gateway Service</name>
+    <description>
+        API Gateway basado en Spring Cloud Gateway. Punto de entrada único a la
+        arquitectura de microservicios. Proporciona routing dinámico con load
+        balancing, filtros de logging request/response, y propagación de tracing.
+        Expone puerto 8080 externamente (NodePort 30080 en Kubernetes).
+    </description>
 
     <dependencies>
-        <!-- Spring Boot Web -->
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING BOOT CORE
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-web: Framework web con Spring MVC.
+
+            NOTA: El Gateway también necesita este starter porque usamos la versión
+            WebMVC de Spring Cloud Gateway, no la versión WebFlux (reactiva).
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Cloud Gateway -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-gateway-server-webmvc</artifactId>
-        </dependency>
+        <!--
+            spring-boot-starter-actuator: Endpoints de monitorización.
 
-        <!-- Spring Cloud Kubernetes -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
-        </dependency>
+            El Gateway expone endpoints adicionales específicos:
+            - /actuator/gateway/routes: Lista todas las rutas configuradas
+            - /actuator/health: Crítico para K8s probes
 
-        <!-- ✅ CRÍTICO: Actuator (necesario para tracing) -->
+            Ver GatewayRoutesActuatorEndpoint.java para el endpoint custom.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!-- Lombok -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING CLOUD GATEWAY
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-cloud-gateway-server-webmvc: Gateway con Spring MVC.
+
+            ¿QUÉ ES SPRING CLOUD GATEWAY?
+            ════════════════════════════
+            Es el sucesor de Zuul como API Gateway en el ecosistema Spring Cloud.
+            Proporciona:
+
+            ROUTING:
+            - Predicate-based: Path, Host, Header, Method, Query, etc.
+            - Ejemplo: Path=/employees/** → uri=lb://employee
+
+            FILTERS:
+            - Pre-filters: Ejecutan antes de la request (auth, logging)
+            - Post-filters: Ejecutan después de la response (headers, logging)
+            - Custom filters: LoggingFilter.java en este proyecto
+
+            LOAD BALANCING:
+            - URI prefix lb:// activa load balancing client-side
+            - Se integra con Spring Cloud Kubernetes Discovery
+            - Ejemplo: lb://employee resuelve a pods del Service 'employee'
+
+            CONFIGURACIÓN EN application.yml:
+            spring.cloud.gateway.routes:
+              - id: employee-service
+                uri: lb://employee           # Load-balanced
+                predicates:
+                  - Path=/employees/**
+                filters:
+                  - StripPrefix=0
+
+            WEBMVC VS WEBFLUX:
+            ══════════════════
+            - WebMVC: Modelo tradicional bloqueante (este proyecto)
+            - WebFlux: Modelo reactivo con Reactor/Netty
+
+            Elegimos WebMVC porque:
+            - Es más familiar para la mayoría de desarrolladores
+            - Compatible con bibliotecas bloqueantes
+            - Suficiente para este proyecto educativo
+        -->
         <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
-            <scope>provided</scope>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-gateway-server-webmvc</artifactId>
         </dependency>
 
-        <!-- Core de Micrometer Tracing -->
+        <!--
+            spring-cloud-starter-kubernetes-fabric8-all: Integración Kubernetes.
+
+            Para el Gateway es especialmente importante porque:
+            - Resuelve nombres de servicio (lb://employee → pods reales)
+            - Lee configuración de rutas desde ConfigMap
+            - Habilita service discovery para load balancing
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             OBSERVABILIDAD Y TRACING DISTRIBUIDO
+             ═══════════════════════════════════════════════════════════════════
+
+             El Gateway es CRUCIAL para el tracing porque:
+             1. Genera el TraceId inicial para toda la transacción
+             2. Propaga el trace a través de headers HTTP a los servicios
+             3. Es el primer y último span de cada request
+
+             Request flow:
+             Client → Gateway [TraceId generated] → Services → Gateway → Client
+        -->
+
+        <!-- API de tracing de Micrometer -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing</artifactId>
         </dependency>
 
-        <!-- Micrometer Observation (para métricas y trazas) -->
+        <!-- Observabilidad unificada -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-observation</artifactId>
         </dependency>
 
-        <!-- Bridge Brave (conecta Micrometer con Brave/Zipkin) -->
+        <!-- Bridge a Brave/Zipkin -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing-bridge-brave</artifactId>
         </dependency>
 
-        <!-- Reporter de Zipkin (envía spans a Zipkin) -->
+        <!-- Reporter que envía spans a Zipkin -->
         <dependency>
             <groupId>io.zipkin.reporter2</groupId>
             <artifactId>zipkin-reporter-brave</artifactId>
         </dependency>
 
-        <!-- Testing -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             UTILIDADES DE DESARROLLO
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            Lombok: Para el filtro de logging custom.
+            Ver filter/LoggingFilter.java
+        -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             TESTING
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-test: Suite de testing.
+
+            Tests importantes para el Gateway:
+            - Test de routing: Verificar que las rutas funcionan
+            - Test de filtros: Verificar logging, headers
+            - Test de load balancing: Mock de service discovery
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -83,23 +231,20 @@
         </dependency>
     </dependencies>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        CONFIGURACIÓN DE BUILD
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <build>
         <plugins>
-            <!-- Spring Boot Maven Plugin -->
+            <!-- Spring Boot Maven Plugin: JAR ejecutable -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.5.7</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
 
-            <!-- Maven Compiler Plugin (heredado del padre) -->
+            <!-- Maven Compiler Plugin: Compilación Java 21 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

@@ -190,7 +190,7 @@ employee-service/src/main/resources/
 Cada servicio sigue una estructura de paquetes organizada siguiendo buenas prácticas de Spring Boot:
 
 ```
-employee-service/src/main/java/com/entelgy/employee/
+employee-service/src/main/java/com/cortadai/employee/
 ├── EmployeeServiceApplication.java    # Clase principal
 ├── controller/                        # Controladores REST
 │   └── EmployeeController.java
@@ -201,7 +201,7 @@ employee-service/src/main/java/com/entelgy/employee/
 └── health/                            # Indicadores de salud
     └── EmployeeServiceHealthIndicator.java
 
-department-service/src/main/java/com/entelgy/department/
+department-service/src/main/java/com/cortadai/department/
 ├── DepartmentServiceApplication.java
 ├── controller/
 │   └── DepartmentController.java
@@ -213,7 +213,7 @@ department-service/src/main/java/com/entelgy/department/
 └── client/
     └── EmployeeClient.java            # Cliente Feign
 
-organization-service/src/main/java/com/entelgy/organization/
+organization-service/src/main/java/com/cortadai/organization/
 ├── OrganizationServiceApplication.java
 ├── controller/
 │   └── OrganizationController.java
@@ -227,14 +227,14 @@ organization-service/src/main/java/com/entelgy/organization/
     ├── DepartmentClient.java
     └── EmployeeClient.java
 
-gateway-service/src/main/java/com/entelgy/gateway/
+gateway-service/src/main/java/com/cortadai/gateway/
 ├── GatewayServiceApplication.java
 ├── filter/
 │   └── LoggingFilter.java             # Filtro de logging HTTP
 └── actuator/
     └── GatewayRoutesActuatorEndpoint.java
 
-admin-service/src/main/java/com/entelgy/admin/
+admin-service/src/main/java/com/cortadai/admin/
 └── AdminServiceApplication.java
 ```
 
@@ -1094,7 +1094,7 @@ minikube delete
 
 ### 1. Cliente OpenFeign
 
-**Archivo:** `department-service/src/main/java/com/entelgy/department/client/EmployeeClient.java`
+**Archivo:** `department-service/src/main/java/com/cortadai/department/client/EmployeeClient.java`
 
 ```java
 /**
@@ -1124,7 +1124,7 @@ public interface EmployeeClient {
 
 ### 2. Circuit Breaker con Fallback
 
-**Archivo:** `department-service/src/main/java/com/entelgy/department/service/DepartmentService.java`
+**Archivo:** `department-service/src/main/java/com/cortadai/department/service/DepartmentService.java`
 
 ```java
 /**
@@ -1218,7 +1218,7 @@ stateDiagram-v2
 
 ### 3. API Gateway con Logging de Peticiones
 
-**Archivo:** `gateway-service/src/main/java/com/entelgy/gateway/filter/LoggingFilter.java`
+**Archivo:** `gateway-service/src/main/java/com/cortadai/gateway/filter/LoggingFilter.java`
 
 ```java
 /**
@@ -1273,7 +1273,7 @@ public class LoggingFilter implements Filter {
 
 ### 4. Métricas Personalizadas
 
-**Archivo:** `employee-service/src/main/java/com/entelgy/employee/metrics/EmployeeMetrics.java`
+**Archivo:** `employee-service/src/main/java/com/cortadai/employee/metrics/EmployeeMetrics.java`
 
 ```java
 /**
@@ -1380,7 +1380,7 @@ curl http://localhost:8081/actuator/metrics/employees.fetched.total | jq
 
 ### 5. Indicador de Salud Personalizado
 
-**Archivo:** `employee-service/src/main/java/com/entelgy/employee/health/EmployeeServiceHealthIndicator.java`
+**Archivo:** `employee-service/src/main/java/com/cortadai/employee/health/EmployeeServiceHealthIndicator.java`
 
 ```java
 /**
@@ -1693,13 +1693,13 @@ mvn test -Dtest=EmployeeServiceK3sTest
 
 ### 3. Tests de Circuit Breaker
 
-**Archivo:** `department-service/src/test/java/com/entelgy/department/CircuitBreakerTest.java`
+**Archivo:** `department-service/src/test/java/com/cortadai/department/CircuitBreakerTest.java`
 
 ```java
-import com.entelgy.department.DepartmentServiceApplication;
-import com.entelgy.department.client.EmployeeClient;
-import com.entelgy.department.model.Department;
-import com.entelgy.department.service.DepartmentService;
+import com.cortadai.department.DepartmentServiceApplication;
+import com.cortadai.department.client.EmployeeClient;
+import com.cortadai.department.model.Department;
+import com.cortadai.department.service.DepartmentService;
 
 @SpringBootTest(classes = DepartmentServiceApplication.class)
 class CircuitBreakerTest {

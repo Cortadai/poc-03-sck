@@ -1,106 +1,303 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<!--
+    ╔══════════════════════════════════════════════════════════════════════════════╗
+    ║                       DEPARTMENT SERVICE - MÓDULO HIJO                        ║
+    ╚══════════════════════════════════════════════════════════════════════════════╝
+
+    Department-service es un servicio intermedio en la arquitectura:
+
+    FLUJO DE LLAMADAS:
+    ══════════════════
+    organization-service ──────► department-service ──────► employee-service
+                                       │
+                                       └─── Circuit Breaker protege esta llamada
+
+    RESPONSABILIDADES:
+    ══════════════════
+    1. Gestiona departamentos (CRUD básico)
+    2. Enriquece departamentos con empleados via employee-service
+    3. Aplica patrón Circuit Breaker para resiliencia
+
+    PATRONES IMPLEMENTADOS:
+    ═══════════════════════
+    - OpenFeign: Cliente HTTP declarativo (evita boilerplate de RestTemplate)
+    - Circuit Breaker: Abre el circuito cuando employee-service falla
+    - Fallback: Retorna datos parciales cuando el circuito está abierto
+
+    Este servicio demuestra el patrón de resiliencia más importante en microservicios:
+    no propagar fallos en cascada.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        REFERENCIA AL PROYECTO PADRE
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <parent>
-        <groupId>com.entelgy</groupId>
+        <groupId>com.cortadai</groupId>
         <artifactId>poc-03-sck</artifactId>
         <version>1.0.0</version>
     </parent>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        COORDENADAS DEL MÓDULO
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <artifactId>department-service</artifactId>
-    <name>department-service</name>
-    <description>Servicio Spring Boot (módulo hijo)</description>
-
-    <properties>
-        <java.version>21</java.version>
-        <lombok.version>1.18.36</lombok.version>
-    </properties>
+    <name>Department Service</name>
+    <description>
+        Microservicio de gestión de departamentos. Servicio intermedio que llama
+        a employee-service usando OpenFeign con Circuit Breaker de Resilience4j.
+        Demuestra patrones de resiliencia: circuit breaker, fallback y retry.
+        Incluye propagación automática de tracing en llamadas entre servicios.
+    </description>
 
     <dependencies>
-        <!-- Spring Boot Web -->
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING BOOT CORE
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-web: Framework web con Spring MVC y Tomcat embebido.
+            Ver employee-service/pom.xml para documentación detallada.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Cloud Kubernetes -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
-        </dependency>
-
-        <!-- Circuit Breaker con Resilience4j -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
-        </dependency>
-
-        <!-- Para actuator con circuit breaker -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
-        </dependency>
-
-        <!-- Actuator -->
+        <!--
+            spring-boot-starter-actuator: Endpoints de health, metrics, info.
+            Ver employee-service/pom.xml para documentación detallada.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!-- OpenFeign -->
+        <!--
+            spring-boot-starter-aop: Aspect-Oriented Programming con Spring AOP.
+
+            ¿POR QUÉ LO NECESITAMOS?
+            ════════════════════════
+            Las anotaciones @CircuitBreaker de Resilience4j funcionan mediante AOP.
+            Spring AOP intercepta las llamadas a métodos anotados y aplica la lógica
+            del circuit breaker antes/después de la ejecución.
+
+            Sin esta dependencia, @CircuitBreaker se ignora silenciosamente.
+
+            También habilita otras anotaciones AOP:
+            - @Transactional (Spring Data)
+            - @Cacheable (Spring Cache)
+            - @Async (Spring Async)
+
+            CONCEPTO: AOP separa "cross-cutting concerns" (logging, security,
+            transactions) del código de negocio mediante aspectos.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING CLOUD - COMUNICACIÓN ENTRE SERVICIOS
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-cloud-starter-kubernetes-fabric8-all: Integración con Kubernetes.
+            Ver employee-service/pom.xml para documentación detallada.
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
+        </dependency>
+
+        <!--
+            spring-cloud-starter-openfeign: Clientes HTTP declarativos.
+
+            ¿QUÉ ES OPENFEIGN?
+            ══════════════════
+            Feign permite definir clientes REST como interfaces Java. En lugar de:
+
+                RestTemplate restTemplate = ...;
+                String url = "http://employee-service/employees/" + id;
+                ResponseEntity<Employee> response = restTemplate.getForEntity(url, Employee.class);
+
+            Escribes:
+
+                @FeignClient(name = "employee")
+                public interface EmployeeClient {
+                    @GetMapping("/employees/{id}")
+                    Employee getEmployee(@PathVariable Long id);
+                }
+
+            VENTAJAS:
+            - Código más limpio y declarativo
+            - Integración automática con service discovery (el name resuelve via DNS)
+            - Load balancing client-side automático
+            - Integración con circuit breakers
+            - Propagación automática de headers (tracing, auth)
+
+            CONFIGURACIÓN:
+            - @EnableFeignClients en la clase principal
+            - El nombre del cliente debe coincidir con el nombre del Service de K8s
+
+            EJEMPLO EN application.yml para modo local:
+            spring.cloud.openfeign.client.config.employee.url=http://localhost:8081
+        -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
-        <!-- Feign Micrometer para propagar tracing -->
+        <!--
+            spring-cloud-starter-circuitbreaker-resilience4j: Circuit Breaker pattern.
+
+            ¿QUÉ ES UN CIRCUIT BREAKER?
+            ═══════════════════════════
+            Patrón de diseño que previene llamadas a servicios que están fallando.
+            Funciona como un interruptor eléctrico:
+
+            ESTADOS:
+            1. CLOSED (Normal): Las llamadas pasan normalmente
+               - Si hay muchos errores → pasa a OPEN
+
+            2. OPEN (Fallback): Las llamadas fallan inmediatamente
+               - Retorna fallback sin intentar llamar al servicio
+               - Después de un tiempo → pasa a HALF_OPEN
+
+            3. HALF_OPEN (Probando): Permite algunas llamadas de prueba
+               - Si tienen éxito → vuelve a CLOSED
+               - Si fallan → vuelve a OPEN
+
+            CONFIGURACIÓN en application.yml:
+            resilience4j.circuitbreaker.instances.employee-service:
+              slidingWindowSize: 10           # Ventana de 10 llamadas
+              failureRateThreshold: 50        # Abre si 50% fallan
+              waitDurationInOpenState: 10s    # Tiempo en OPEN antes de probar
+
+            USO:
+            @CircuitBreaker(name = "employee-service", fallbackMethod = "getFallback")
+            public Department getDepartmentWithEmployees(Long id) {
+                return employeeClient.getEmployees(...);
+            }
+
+            private Department getFallback(Long id, Throwable t) {
+                // Retornar datos parciales sin empleados
+            }
+
+            BENEFICIOS:
+            - Evita cascada de fallos entre servicios
+            - Libera recursos (threads, connections)
+            - Permite recuperación gradual
+            - Mejor experiencia de usuario (respuesta rápida aunque degradada)
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             OBSERVABILIDAD Y TRACING DISTRIBUIDO
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            feign-micrometer: Instrumentación de Feign con Micrometer.
+
+            ¿POR QUÉ LO NECESITAMOS?
+            ════════════════════════
+            Por defecto, Feign NO propaga automáticamente headers de tracing.
+            Esta dependencia:
+            1. Propaga TraceId/SpanId en headers HTTP de Feign
+            2. Crea spans automáticamente para cada llamada Feign
+            3. Registra métricas de llamadas Feign (latencia, errores)
+
+            Sin esto, perderías la trazabilidad cuando department-service
+            llama a employee-service - los traces aparecerían desconectados.
+
+            TRACING FLOW:
+            Client → Gateway → Department → Employee
+                     [span1]   [span2]      [span3]
+                     └─────────────────────────────┘
+                              Mismo TraceId
+
+            La dependencia asegura que span2 → span3 estén conectados.
+        -->
         <dependency>
             <groupId>io.github.openfeign</groupId>
             <artifactId>feign-micrometer</artifactId>
         </dependency>
 
-        <!-- Core de Micrometer Tracing -->
+        <!-- Micrometer Tracing: API base de tracing -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing</artifactId>
         </dependency>
 
-        <!-- Micrometer Observation (para métricas y trazas) -->
+        <!-- Micrometer Observation: Observabilidad unificada (métricas + traces) -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-observation</artifactId>
         </dependency>
 
-        <!-- Bridge Brave (conecta Micrometer con Brave/Zipkin) -->
+        <!-- Bridge Brave: Conecta Micrometer con Zipkin/Brave -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing-bridge-brave</artifactId>
         </dependency>
 
-        <!-- Reporter de Zipkin (envía spans a Zipkin) -->
+        <!-- Zipkin Reporter: Envía spans al servidor Zipkin -->
         <dependency>
             <groupId>io.zipkin.reporter2</groupId>
             <artifactId>zipkin-reporter-brave</artifactId>
         </dependency>
 
-        <!-- Lombok -->
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
-            <scope>provided</scope>
-        </dependency>
+        <!-- ═══════════════════════════════════════════════════════════════════
+             DOCUMENTACIÓN DE API
+             ═══════════════════════════════════════════════════════════════════ -->
 
-        <!-- Swagger/OpenAPI Documentation -->
+        <!--
+            springdoc-openapi-starter-webmvc-ui: Documentación OpenAPI/Swagger.
+            Ver employee-service/pom.xml para documentación detallada.
+        -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.3.0</version>
         </dependency>
 
-        <!-- Testing -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             UTILIDADES DE DESARROLLO
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            Lombok: Reduce boilerplate code.
+            Ver employee-service/pom.xml para documentación detallada.
+        -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             TESTING
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-test: Suite completa de testing.
+
+            Para este servicio, los tests más importantes son:
+            - Tests de Circuit Breaker: Verificar estados CLOSED/OPEN/HALF_OPEN
+            - Tests de Fallback: Verificar respuesta degradada
+            - Tests de Feign Client: Mock de employee-service
+
+            Ver CircuitBreakerTest.java para ejemplos.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -108,34 +305,30 @@
         </dependency>
     </dependencies>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        CONFIGURACIÓN DE BUILD
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <build>
         <plugins>
-            <!-- Spring Boot Maven Plugin -->
+            <!-- Spring Boot Maven Plugin: JAR ejecutable -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.5.7</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
 
-            <!-- Maven Compiler Plugin (heredado del padre) -->
+            <!-- Maven Compiler Plugin: Compilación Java 21 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
             </plugin>
 
-            <!-- ✨ Maven Surefire Plugin (heredado del padre) -->
+            <!-- Maven Surefire Plugin: Ejecución de tests -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
-
 </project>

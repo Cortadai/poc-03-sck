@@ -1,106 +1,221 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<!--
+    ╔══════════════════════════════════════════════════════════════════════════════╗
+    ║                      ORGANIZATION SERVICE - MÓDULO HIJO                       ║
+    ╚══════════════════════════════════════════════════════════════════════════════╝
+
+    Organization-service es el servicio de mayor complejidad en la arquitectura.
+    Es el único que tiene MÚLTIPLES dependencias downstream:
+
+    FLUJO DE LLAMADAS:
+    ══════════════════
+                                    ┌──────► department-service ──► employee-service
+    Gateway ──► organization-service┤
+                                    └──────► employee-service
+
+    RESPONSABILIDADES:
+    ══════════════════
+    1. Gestiona organizaciones (CRUD básico)
+    2. Agrega datos de departamentos Y empleados
+    3. Coordina múltiples circuit breakers (uno por servicio downstream)
+
+    PATRONES DE RESILIENCIA:
+    ════════════════════════
+    Al tener múltiples dependencias, este servicio demuestra:
+    - Bulkhead Pattern: Aislar fallos de diferentes servicios
+    - Cascading Fallbacks: Cuando department falla, no afecta llamadas directas a employee
+    - Aggregator Pattern: Combinar respuestas de múltiples servicios
+
+    CONSIDERACIONES DE DISEÑO:
+    ══════════════════════════
+    - Cada Feign client tiene su propio circuit breaker
+    - Fallbacks retornan datos parciales (solo la parte disponible)
+    - Timeouts configurados por servicio destino
+
+    Este servicio es ideal para aprender sobre composición de microservicios
+    y manejo de fallos parciales.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        REFERENCIA AL PROYECTO PADRE
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <parent>
-        <groupId>com.entelgy</groupId>
+        <groupId>com.cortadai</groupId>
         <artifactId>poc-03-sck</artifactId>
         <version>1.0.0</version>
     </parent>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        COORDENADAS DEL MÓDULO
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <artifactId>organization-service</artifactId>
-    <name>organization-service</name>
-    <description>Servicio Spring Boot (módulo hijo)</description>
-
-    <properties>
-        <java.version>21</java.version>
-        <lombok.version>1.18.36</lombok.version>
-    </properties>
+    <name>Organization Service</name>
+    <description>
+        Microservicio de gestión de organizaciones. Servicio agregador que llama
+        a department-service y employee-service. Demuestra circuit breakers
+        cascading, agregación de respuestas múltiples, y manejo de fallos parciales.
+        El servicio más complejo de la arquitectura con múltiples dependencias downstream.
+    </description>
 
     <dependencies>
-        <!-- Spring Boot Web -->
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING BOOT CORE
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!-- Spring MVC + Tomcat embebido -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Cloud Kubernetes -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
-        </dependency>
-
-        <!-- Circuit Breaker con Resilience4j -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
-        </dependency>
-
-        <!-- Para actuator con circuit breaker -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
-        </dependency>
-
-        <!-- Actuator -->
+        <!-- Endpoints de health, metrics, info para Kubernetes -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!-- OpenFeign -->
+        <!--
+            AOP para anotaciones @CircuitBreaker.
+            Crítico: Sin esto, los circuit breakers no funcionan.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING CLOUD - COMUNICACIÓN ENTRE SERVICIOS
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!-- Service Discovery y ConfigMap de Kubernetes -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
+        </dependency>
+
+        <!--
+            OpenFeign: Clientes declarativos.
+
+            Este servicio tiene DOS Feign clients:
+            - DepartmentClient: Llama a department-service
+            - EmployeeClient: Llama directamente a employee-service
+
+            Esto permite obtener empleados de dos formas:
+            1. Via department (agrupados por departamento)
+            2. Directamente (por organización)
+        -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
-        <!-- Feign Micrometer para propagar tracing -->
+        <!--
+            Circuit Breaker con Resilience4j.
+
+            CONFIGURACIÓN MÚLTIPLE:
+            Este servicio configura DOS circuit breakers independientes:
+
+            resilience4j.circuitbreaker.instances:
+              department-service:
+                slidingWindowSize: 10
+                failureRateThreshold: 50
+              employee-service:
+                slidingWindowSize: 10
+                failureRateThreshold: 50
+
+            Esto significa que:
+            - Si department-service falla, su circuito se abre
+            - Pero employee-service directo sigue funcionando normalmente
+            - La respuesta puede incluir empleados aunque no tenga departamentos
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             OBSERVABILIDAD Y TRACING DISTRIBUIDO
+             ═══════════════════════════════════════════════════════════════════
+
+             El tracing en este servicio es especialmente interesante porque
+             genera traces con múltiples ramas paralelas:
+
+             organization-service
+                  ├── department-service ── employee-service
+                  └── employee-service (directo)
+        -->
+
+        <!-- Instrumentación de Feign para tracing -->
         <dependency>
             <groupId>io.github.openfeign</groupId>
             <artifactId>feign-micrometer</artifactId>
         </dependency>
 
-        <!-- Core de Micrometer Tracing -->
+        <!-- API de tracing -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing</artifactId>
         </dependency>
 
-        <!-- Micrometer Observation (para métricas y trazas) -->
+        <!-- Observabilidad unificada -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-observation</artifactId>
         </dependency>
 
-        <!-- Bridge Brave (conecta Micrometer con Brave/Zipkin) -->
+        <!-- Bridge a Zipkin/Brave -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing-bridge-brave</artifactId>
         </dependency>
 
-        <!-- Reporter de Zipkin (envía spans a Zipkin) -->
+        <!-- Reporter a Zipkin -->
         <dependency>
             <groupId>io.zipkin.reporter2</groupId>
             <artifactId>zipkin-reporter-brave</artifactId>
         </dependency>
 
-        <!-- Lombok -->
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
-            <scope>provided</scope>
-        </dependency>
+        <!-- ═══════════════════════════════════════════════════════════════════
+             DOCUMENTACIÓN DE API
+             ═══════════════════════════════════════════════════════════════════ -->
 
-        <!-- Swagger/OpenAPI Documentation -->
+        <!-- OpenAPI/Swagger UI -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.3.0</version>
         </dependency>
 
-        <!-- Testing -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             UTILIDADES DE DESARROLLO
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!-- Lombok para reducir boilerplate -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             TESTING
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-test: Suite de testing.
+
+            Tests importantes para este servicio:
+            - Test de agregación: Verificar combinación de respuestas
+            - Test de circuit breakers independientes
+            - Test de fallback parcial (department falla, employee funciona)
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -108,34 +223,30 @@
         </dependency>
     </dependencies>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        CONFIGURACIÓN DE BUILD
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <build>
         <plugins>
-            <!-- Spring Boot Maven Plugin -->
+            <!-- Spring Boot Maven Plugin: JAR ejecutable -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.5.7</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
 
-            <!-- Maven Compiler Plugin (heredado del padre) -->
+            <!-- Maven Compiler Plugin: Compilación Java 21 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
             </plugin>
 
-            <!-- ✨ Maven Surefire Plugin (heredado del padre) -->
+            <!-- Maven Surefire Plugin: Ejecución de tests -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
-
 </project>

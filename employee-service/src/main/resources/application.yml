@@ -13,7 +13,7 @@ spring:
 logging:
   level:
     root: INFO
-    com.entelgy: DEBUG
+    com.cortadai: DEBUG
 
 # ==========================================
 # Management/Actuator común

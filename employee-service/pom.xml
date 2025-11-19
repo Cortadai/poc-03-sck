@@ -1,146 +1,458 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<!--
+    ╔══════════════════════════════════════════════════════════════════════════════╗
+    ║                         EMPLOYEE SERVICE - MÓDULO HIJO                        ║
+    ╚══════════════════════════════════════════════════════════════════════════════╝
+
+    Este es un módulo HIJO del proyecto multi-módulo poc-03-sck. Como módulo hijo:
+
+    1. HEREDA del parent: groupId, version, properties, dependencyManagement, pluginManagement
+    2. NO declara versiones: Las dependencias usan versiones gestionadas por el parent
+    3. ES independiente: Puede construirse solo con 'mvn package' desde este directorio
+
+    ARQUITECTURA DEL SERVICIO
+    ═════════════════════════
+    Employee-service es un "leaf service" (servicio hoja) en nuestra arquitectura:
+    - NO llama a otros servicios (no tiene dependencias downstream)
+    - ES llamado por department-service y organization-service
+    - Expone endpoints REST para gestionar empleados
+
+    Este patrón simplifica el testing y reduce la complejidad de circuit breakers.
+
+    CÓMO HEREDA LA CONFIGURACIÓN
+    ════════════════════════════
+    Cuando declaras una dependencia sin versión:
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            Sin <version> - hereda del parent
+        </dependency>
+
+    Maven busca la versión en:
+    1. dependencyManagement del parent directo (poc-03-sck/pom.xml)
+    2. BOMs importados en el parent (spring-boot-dependencies, etc.)
+
+    Esto garantiza versiones consistentes y compatibles en todo el proyecto.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        REFERENCIA AL PROYECTO PADRE
+        ════════════════════════════════════════════════════════════════════════
+        Esta sección establece la herencia. El módulo hijo hereda:
+        - groupId y version (no necesitas declararlos de nuevo)
+        - Todas las properties definidas en el parent
+        - dependencyManagement (versiones de dependencias)
+        - pluginManagement (configuración de plugins)
+    -->
     <parent>
-        <groupId>com.entelgy</groupId>
+        <groupId>com.cortadai</groupId>
         <artifactId>poc-03-sck</artifactId>
         <version>1.0.0</version>
     </parent>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        COORDENADAS DEL MÓDULO
+        ════════════════════════════════════════════════════════════════════════
+        Solo necesitamos artifactId - groupId y version se heredan del parent.
+    -->
     <artifactId>employee-service</artifactId>
-    <name>employee-service</name>
-    <description>Servicio Spring Boot (módulo hijo)</description>
+    <name>Employee Service</name>
+    <description>
+        Microservicio de gestión de empleados. Servicio "hoja" en la arquitectura
+        que no tiene dependencias downstream - es llamado por department-service
+        y organization-service. Expone API REST con documentación OpenAPI,
+        métricas personalizadas con Micrometer, y health indicators para Kubernetes.
+    </description>
 
-    <properties>
-        <java.version>21</java.version>
-        <lombok.version>1.18.36</lombok.version>
-    </properties>
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        DEPENDENCIAS DEL SERVICIO
+        ════════════════════════════════════════════════════════════════════════
 
+        NOTA IMPORTANTE: No declaramos versiones aquí. Todas las versiones están
+        gestionadas en el parent POM (dependencyManagement) para garantizar
+        consistencia y compatibilidad en todo el proyecto.
+
+        Las dependencias están agrupadas por categoría para facilitar la lectura.
+    -->
     <dependencies>
-        <!-- Spring Boot Web -->
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING BOOT CORE
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-web: Starter para aplicaciones web con Spring MVC.
+
+            Incluye automáticamente:
+            - Tomcat embebido (servidor HTTP)
+            - Spring MVC (framework web)
+            - Jackson (serialización JSON)
+            - Validación con Bean Validation
+
+            Un "starter" es un conjunto de dependencias coherentes que Spring Boot
+            agrupa para un caso de uso específico. Evita tener que declarar
+            decenas de dependencias manualmente.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Cloud Kubernetes -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
-        </dependency>
+        <!--
+            spring-boot-starter-actuator: Endpoints de producción para monitorización.
 
-        <!-- Actuator -->
+            Proporciona endpoints HTTP para:
+            - /actuator/health: Estado de salud (liveness/readiness para K8s)
+            - /actuator/metrics: Métricas de la aplicación (CPU, memoria, requests)
+            - /actuator/info: Información de la aplicación (versión, git commit)
+            - /actuator/loggers: Cambiar niveles de log en caliente
+
+            CRÍTICO para Kubernetes: Los probes usan /actuator/health/liveness
+            y /actuator/health/readiness para saber si reiniciar el pod.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!-- Lombok -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING CLOUD KUBERNETES
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-cloud-starter-kubernetes-fabric8-all: Integración completa con Kubernetes.
+
+            Este "meta-starter" incluye TODAS las funcionalidades de Spring Cloud Kubernetes:
+
+            1. CONFIG: Lee configuración de ConfigMaps y Secrets automáticamente
+               - ConfigMap 'employee-config' → application.properties
+               - Soporta reload dinámico sin reiniciar
+
+            2. DISCOVERY: Service discovery nativo de Kubernetes
+               - Resuelve nombres de servicio via DNS de K8s
+               - Habilita load balancing con @LoadBalanced RestTemplate
+
+            3. LOADBALANCER: Balanceo de carga client-side
+               - Distribuye peticiones entre pods del servicio destino
+
+            REQUISITOS:
+            - ServiceAccount con permisos RBAC (ver k8s/rbac.yaml)
+            - El pod debe poder acceder a la API de Kubernetes
+
+            ALTERNATIVA: Puedes usar starters individuales si no necesitas todo:
+            - spring-cloud-starter-kubernetes-fabric8-config
+            - spring-cloud-starter-kubernetes-fabric8-discovery
+        -->
         <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
-            <scope>provided</scope>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
         </dependency>
 
-        <!-- Swagger/OpenAPI Documentation -->
-        <dependency>
-            <groupId>org.springdoc</groupId>
-            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.3.0</version>
-        </dependency>
+        <!-- ═══════════════════════════════════════════════════════════════════
+             OBSERVABILIDAD Y TRACING DISTRIBUIDO
+             ═══════════════════════════════════════════════════════════════════
 
-        <!-- Core de Micrometer Tracing -->
+             El tracing distribuido permite seguir una petición a través de
+             múltiples servicios. Cada servicio añade un "span" al trace,
+             creando una línea de tiempo de toda la transacción.
+
+             Flujo: Cliente → Gateway → Organization → Department → Employee
+                    |___________________________________________________|
+                                    Un solo TraceId
+        -->
+
+        <!--
+            micrometer-tracing: API de alto nivel para tracing.
+
+            Micrometer es una "fachada" de métricas - como SLF4J es para logging.
+            Te permite escribir código de instrumentación una vez y cambiar
+            el backend (Zipkin, Jaeger, Wavefront) sin modificar código.
+        -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing</artifactId>
         </dependency>
 
-        <!-- Micrometer Observation (para métricas y trazas) -->
+        <!--
+            micrometer-observation: API de observabilidad unificada.
+
+            Observation combina métricas y tracing en una sola API:
+            - Una sola anotación @Observed genera métrica Y span
+            - Reduce duplicación de código de instrumentación
+        -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-observation</artifactId>
         </dependency>
 
-        <!-- Bridge Brave (conecta Micrometer con Brave/Zipkin) -->
+        <!--
+            micrometer-tracing-bridge-brave: Conecta Micrometer con Brave.
+
+            Brave es la librería de tracing de Zipkin (B3 propagation format).
+            Este "bridge" traduce las llamadas de Micrometer Tracing a Brave.
+
+            ¿Por qué Brave y no OpenTelemetry?
+            Brave es más maduro y tiene mejor integración con Spring Boot 3.
+            OpenTelemetry es el futuro, pero aún está en evolución.
+        -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-tracing-bridge-brave</artifactId>
         </dependency>
 
-        <!-- Reporter de Zipkin (envía spans a Zipkin) -->
+        <!--
+            zipkin-reporter-brave: Envía spans a Zipkin.
+
+            Zipkin es un sistema de tracing distribuido que:
+            - Recoge spans de todos los servicios
+            - Los correlaciona por TraceId
+            - Proporciona UI para visualizar traces
+
+            Configuración en application.yml:
+            management.zipkin.tracing.endpoint: http://zipkin:9411/api/v2/spans
+        -->
         <dependency>
             <groupId>io.zipkin.reporter2</groupId>
             <artifactId>zipkin-reporter-brave</artifactId>
         </dependency>
 
-        <!-- Testing -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             DOCUMENTACIÓN DE API
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            springdoc-openapi-starter-webmvc-ui: Documentación OpenAPI automática.
+
+            Genera documentación OpenAPI 3.0 (antes Swagger) escaneando:
+            - @RestController, @GetMapping, @PostMapping, etc.
+            - @RequestParam, @PathVariable, @RequestBody
+            - Javadoc y anotaciones @Schema, @Operation
+
+            Endpoints expuestos:
+            - /swagger-ui.html: Interfaz visual interactiva
+            - /v3/api-docs: Especificación OpenAPI en JSON
+
+            Personaliza con anotaciones en el controller:
+            @Operation(summary = "Obtener empleado por ID")
+            @ApiResponse(responseCode = "404", description = "Empleado no encontrado")
+        -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             UTILIDADES DE DESARROLLO
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            Lombok: Reduce código boilerplate generándolo en compilación.
+
+            Anotaciones principales:
+            - @Data: Genera getters, setters, equals, hashCode, toString
+            - @Builder: Patrón builder para construcción fluida de objetos
+            - @Slf4j: Crea logger SLF4J automáticamente
+            - @RequiredArgsConstructor: Constructor con campos final
+
+            scope=provided: Solo necesario en compilación, no en runtime.
+            El código generado se incluye en el bytecode, no la librería.
+
+            IMPORTANTE: Configura tu IDE para usar el plugin de Lombok.
+        -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <!-- Versión y scope heredados del parent (provided) -->
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             TESTING
+             ═══════════════════════════════════════════════════════════════════
+
+             Usamos tres niveles de tests:
+             1. Unit tests: MockWebServer para HTTP, mocks con Mockito
+             2. Integration tests con Mock K8s: Fabric8 kubernetes-server-mock
+             3. Integration tests con K8s real: Testcontainers K3s
+        -->
+
+        <!--
+            spring-boot-starter-test: Suite completa de testing.
+
+            Incluye:
+            - JUnit 5 (Jupiter): Framework de tests
+            - Mockito: Mocking de dependencias
+            - AssertJ: Assertions fluidas
+            - Hamcrest: Matchers para assertions
+            - JSONPath: Assertions sobre JSON
+            - Spring Test: @SpringBootTest, MockMvc, etc.
+
+            scope=test: Solo disponible en src/test/java, no en el JAR final.
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
 
+        <!--
+            MockWebServer: Servidor HTTP mock para tests de clientes REST.
+
+            Permite simular respuestas HTTP en tests unitarios sin levantar
+            un servidor real. Útil para testear clientes Feign, RestTemplate, etc.
+
+            Ejemplo:
+            mockWebServer.enqueue(new MockResponse().setBody("{...}"));
+            // Tu código hace HTTP request
+            // MockWebServer responde con el JSON encolado
+        -->
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>mockwebserver</artifactId>
             <scope>test</scope>
         </dependency>
 
+        <!--
+            kubernetes-server-mock: Mock de la API de Kubernetes.
+
+            Permite testear código que usa Fabric8 Kubernetes Client sin un
+            cluster real. Simula ConfigMaps, Services, Pods, etc. en memoria.
+
+            Uso con @EnableKubernetesMockClient(crud = true):
+            - Crea un mock server automáticamente
+            - Inyecta KubernetesClient configurado para el mock
+            - crud=true habilita operaciones CRUD (create, read, update, delete)
+
+            Ver: EmployeeServiceMockTest.java
+        -->
         <dependency>
             <groupId>io.fabric8</groupId>
             <artifactId>kubernetes-server-mock</artifactId>
             <scope>test</scope>
         </dependency>
 
-        <!-- Testcontainers -->
+        <!--
+            Testcontainers: Contenedores Docker para tests de integración.
+
+            Levanta contenedores reales (databases, message brokers, etc.)
+            durante los tests. Garantiza tests reproducibles y aislados.
+
+            Ciclo de vida:
+            1. @BeforeAll: Testcontainers levanta el contenedor
+            2. Tests se ejecutan contra el contenedor real
+            3. @AfterAll: Testcontainers destruye el contenedor
+        -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers</artifactId>
-            <version>1.21.3</version>
             <scope>test</scope>
         </dependency>
 
+        <!--
+            Testcontainers K3s: Cluster Kubernetes ligero para tests.
+
+            K3s es una distribución de Kubernetes optimizada para:
+            - Edge computing y IoT
+            - CI/CD pipelines
+            - Tests de integración
+
+            Levanta un cluster Kubernetes REAL en Docker, permitiendo testear:
+            - Service discovery con DNS de Kubernetes
+            - ConfigMaps y Secrets
+            - RBAC y ServiceAccounts
+
+            Ver: EmployeeServiceK3sTest.java
+        -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>k3s</artifactId>
-            <version>1.21.3</version>
             <scope>test</scope>
         </dependency>
 
+        <!--
+            Testcontainers JUnit Jupiter: Integración con JUnit 5.
+
+            Proporciona:
+            - @Testcontainers: Activa la extensión de Testcontainers
+            - @Container: Marca campos que son contenedores
+
+            Ejemplo:
+            @Testcontainers
+            class MyTest {
+                @Container
+                static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(...);
+            }
+        -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>1.21.3</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        CONFIGURACIÓN DE BUILD
+        ════════════════════════════════════════════════════════════════════════
+
+        HERENCIA DE PLUGINS
+        ═══════════════════
+        Los plugins declarados aquí SIN configuración heredan todo del parent:
+        - Versión del plugin
+        - Configuración (encoding, arguments, etc.)
+        - Executions (goals a ejecutar)
+
+        Solo necesitas declararlos para "activarlos" en este módulo.
+    -->
     <build>
         <plugins>
-            <!-- Spring Boot Maven Plugin -->
+            <!--
+                Spring Boot Maven Plugin: Crea JAR ejecutable.
+
+                Hereda configuración del parent que incluye:
+                - Goal 'repackage' en fase 'package'
+                - Versión ${spring-boot.version}
+
+                El resultado es un "fat JAR" que contiene:
+                - Tu código compilado
+                - Todas las dependencias
+                - Tomcat embebido
+                - Script de arranque
+
+                Ejecutar: java -jar target/employee-service-1.0.0.jar
+            -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.5.7</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
 
-            <!-- Maven Compiler Plugin (heredado del padre) -->
+            <!--
+                Maven Compiler Plugin: Compila código Java.
+
+                Hereda del parent:
+                - Java 21 como source y target
+                - UTF-8 encoding
+                - -parameters flag (preserva nombres de parámetros)
+            -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
             </plugin>
 
-            <!-- ✨ Maven Surefire Plugin (heredado del padre) -->
+            <!--
+                Maven Surefire Plugin: Ejecuta tests unitarios.
+
+                Hereda del parent:
+                - UTF-8 encoding para la JVM de tests
+                - Configuración de argLine
+            -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

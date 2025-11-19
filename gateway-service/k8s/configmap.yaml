@@ -53,7 +53,7 @@ data:
     logging:
       level:
         root: INFO
-        com.entelgy: DEBUG
+        com.cortadai: DEBUG
         org.springframework.cloud.gateway: DEBUG
         org.springframework.cloud.kubernetes: DEBUG
       pattern:

@@ -1,49 +1,198 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<!--
+    ╔══════════════════════════════════════════════════════════════════════════════╗
+    ║                          ADMIN SERVICE - MÓDULO HIJO                          ║
+    ╚══════════════════════════════════════════════════════════════════════════════╝
+
+    Admin-service es el servidor de Spring Boot Admin que proporciona una interfaz
+    web centralizada para monitorizar todas las aplicaciones Spring Boot del cluster.
+
+    ¿QUÉ ES SPRING BOOT ADMIN?
+    ══════════════════════════
+    Es una aplicación de código abierto (codecentric) que proporciona:
+    - Dashboard visual de todas las aplicaciones
+    - Métricas en tiempo real (CPU, memoria, threads, etc.)
+    - Gestión de loggers (cambiar nivel de log en caliente)
+    - Health status de cada aplicación
+    - JVM metrics (heap, GC, etc.)
+    - HTTP traces (peticiones recientes)
+
+    ARQUITECTURA EN KUBERNETES:
+    ═══════════════════════════
+
+    ┌─────────────────────────────────────────────────────────┐
+    │                    KUBERNETES CLUSTER                    │
+    │                                                          │
+    │   ┌──────────┐   ┌──────────┐   ┌──────────────────┐    │
+    │   │ employee │   │department│   │  organization    │    │
+    │   │ /actuator│   │/actuator │   │    /actuator     │    │
+    │   └────┬─────┘   └────┬─────┘   └────────┬─────────┘    │
+    │        │              │                  │               │
+    │        └──────────────┼──────────────────┘               │
+    │                       │                                  │
+    │                       ▼                                  │
+    │              ┌─────────────────┐                         │
+    │              │  ADMIN-SERVICE  │                         │
+    │              │   (Port 9090)   │                         │
+    │              │   Descubre via  │                         │
+    │              │   K8s API       │                         │
+    │              └────────┬────────┘                         │
+    │                       │                                  │
+    └───────────────────────┼──────────────────────────────────┘
+                            │
+                            ▼
+                    Browser accede a
+                    http://localhost:9090
+
+    DESCUBRIMIENTO DE SERVICIOS:
+    ════════════════════════════
+    A diferencia del modo tradicional (registro vía URL), en Kubernetes el Admin
+    descubre servicios automáticamente usando:
+    1. Spring Cloud Kubernetes Discovery
+    2. Lista pods/services del namespace actual
+    3. Lee endpoints /actuator de cada aplicación
+
+    REQUISITOS PARA SER MONITOREADO:
+    ════════════════════════════════
+    Cada servicio que quiera ser monitoreado debe:
+    1. Tener spring-boot-starter-actuator
+    2. Exponer endpoints: management.endpoints.web.exposure.include=*
+    3. Exponer health details: management.endpoint.health.show-details=always
+
+    SEGURIDAD:
+    ══════════
+    En producción, deberías proteger:
+    - El Admin UI (Spring Security)
+    - Los endpoints /actuator de cada servicio (IP whitelist o auth)
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        REFERENCIA AL PROYECTO PADRE
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <parent>
-        <groupId>com.entelgy</groupId>
+        <groupId>com.cortadai</groupId>
         <artifactId>poc-03-sck</artifactId>
         <version>1.0.0</version>
     </parent>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        COORDENADAS DEL MÓDULO
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <artifactId>admin-service</artifactId>
-    <name>admin-service</name>
-    <description>Servicio Spring Boot (módulo hijo)</description>
-
-    <properties>
-        <java.version>21</java.version>
-    </properties>
+    <name>Admin Service</name>
+    <description>
+        Servidor Spring Boot Admin para monitorización centralizada de microservicios.
+        Proporciona dashboard web con métricas, health checks, gestión de loggers,
+        y JVM metrics. Descubre servicios automáticamente via Spring Cloud Kubernetes
+        Discovery. Accesible en puerto 9090.
+    </description>
 
     <dependencies>
-        <!-- Spring Boot Web -->
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING BOOT CORE
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-web: Framework web necesario para la UI del Admin.
+
+            Spring Boot Admin expone:
+            - / : Dashboard principal
+            - /applications : Lista de aplicaciones monitoreadas
+            - /wallboard : Vista de muro con todas las aplicaciones
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Boot Admin -->
-        <dependency>
-            <groupId>de.codecentric</groupId>
-            <artifactId>spring-boot-admin-starter-server</artifactId>
-            <version>3.5.6</version>
-        </dependency>
-
-        <!-- Spring Cloud Kubernetes -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
-        </dependency>
-
-        <!-- Actuator -->
+        <!--
+            spring-boot-starter-actuator: El Admin también expone sus propios
+            endpoints de actuator para ser monitoreado (meta-monitorización).
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <!-- Testing -->
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING BOOT ADMIN SERVER
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-admin-starter-server: El corazón del Admin Server.
+
+            ¿QUÉ INCLUYE?
+            ════════════
+            - UI web con Vue.js
+            - Polling de /actuator de cada aplicación registrada
+            - Aggregación de métricas
+            - Notificaciones (email, Slack, etc. con configuración adicional)
+            - API REST para integración
+
+            CONFIGURACIÓN:
+            ═══════════════
+            Para activar el servidor, solo necesitas:
+            @EnableAdminServer en la clase principal
+
+            NOTA SOBRE LA VERSIÓN:
+            La versión de Spring Boot Admin debe ser compatible con Spring Boot.
+            Ver: https://github.com/codecentric/spring-boot-admin#getting-started
+
+            Spring Boot 3.5.x → Spring Boot Admin 3.5.x
+        -->
+        <dependency>
+            <groupId>de.codecentric</groupId>
+            <artifactId>spring-boot-admin-starter-server</artifactId>
+            <!-- Versión gestionada en el parent POM -->
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             SPRING CLOUD KUBERNETES
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-cloud-starter-kubernetes-fabric8-all: Descubrimiento de servicios.
+
+            EN MODO KUBERNETES:
+            ═══════════════════
+            Spring Boot Admin descubre aplicaciones automáticamente:
+            1. Lee Services del namespace actual via K8s API
+            2. Verifica que tengan endpoints de actuator
+            3. Los registra en el dashboard
+
+            CONFIGURACIÓN NECESARIA:
+            spring.cloud.kubernetes.discovery.all-namespaces: false
+            spring.boot.admin.discovery.converter.management-context-path: /actuator
+
+            IMPORTANTE: El Admin necesita RBAC para leer servicios:
+            - get, list, watch sobre services, endpoints, pods
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-kubernetes-fabric8-all</artifactId>
+        </dependency>
+
+        <!-- ═══════════════════════════════════════════════════════════════════
+             TESTING
+             ═══════════════════════════════════════════════════════════════════ -->
+
+        <!--
+            spring-boot-starter-test: Suite de testing.
+
+            Tests para el Admin Server:
+            - Test de arranque del servidor
+            - Test de descubrimiento de aplicaciones
+            - Test de endpoints de la API
+        -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -51,34 +200,30 @@
         </dependency>
     </dependencies>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        CONFIGURACIÓN DE BUILD
+        ════════════════════════════════════════════════════════════════════════
+    -->
     <build>
         <plugins>
-            <!-- Spring Boot Maven Plugin -->
+            <!-- Spring Boot Maven Plugin: JAR ejecutable -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-                <version>3.5.7</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
 
-            <!-- Maven Compiler Plugin (heredado del padre) -->
+            <!-- Maven Compiler Plugin: Compilación Java 21 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
             </plugin>
 
-            <!-- ✨ Maven Surefire Plugin (heredado del padre) -->
+            <!-- Maven Surefire Plugin: Ejecución de tests -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
-
 </project>

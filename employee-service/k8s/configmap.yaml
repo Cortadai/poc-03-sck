@@ -32,7 +32,7 @@ data:
     logging:
       level:
         root: INFO
-        com.entelgy: DEBUG
+        com.cortadai: DEBUG
         org.springframework.cloud.kubernetes: DEBUG
       pattern:
         console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [department] %X{traceId:-} %X{spanId:-} [%thread] %-5level %logger{36} - %msg%n"

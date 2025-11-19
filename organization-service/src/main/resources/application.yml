@@ -50,7 +50,7 @@ resilience4j:
 logging:
   level:
     root: INFO
-    com.entelgy: DEBUG
+    com.cortadai: DEBUG
     io.github.resilience4j: DEBUG
 
 # ==========================================

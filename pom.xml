@@ -1,37 +1,218 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<!--
+    ╔══════════════════════════════════════════════════════════════════════════════╗
+    ║                    POM PADRE - PROYECTO MULTI-MÓDULO                          ║
+    ╚══════════════════════════════════════════════════════════════════════════════╝
+
+    Este archivo es el POM "aggregator" (agregador) del proyecto. En Maven, un proyecto
+    multi-módulo tiene un POM padre que:
+
+    1. AGREGA módulos: Define qué sub-proyectos forman parte del build
+    2. CENTRALIZA configuración: Versiones, plugins y dependencias comunes
+    3. HEREDA propiedades: Los módulos hijos heredan configuración automáticamente
+
+    ¿POR QUÉ NO USAMOS spring-boot-starter-parent?
+    ═══════════════════════════════════════════════
+    Normalmente, un proyecto Spring Boot hereda de spring-boot-starter-parent:
+
+        <parent>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-parent</artifactId>
+            <version>3.5.7</version>
+        </parent>
+
+    Pero en un proyecto multi-módulo, necesitamos nuestro PROPIO parent para agregar
+    los módulos. La solución es importar spring-boot-dependencies como BOM en
+    <dependencyManagement>, lo que nos da las mismas ventajas (gestión de versiones)
+    sin perder la capacidad de tener nuestro propio parent.
+
+    FLUJO DE HERENCIA:
+    ════════════════
+    Este POM padre  →  Módulos hijos (employee-service, department-service, etc.)
+         ↓
+    Importa BOMs de Spring Boot, Spring Cloud, etc. como dependencias gestionadas
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <groupId>com.entelgy</groupId>
+
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        COORDENADAS DEL PROYECTO (GAV: GroupId, ArtifactId, Version)
+        ════════════════════════════════════════════════════════════════════════
+        Estas coordenadas identifican únicamente el proyecto en el ecosistema Maven.
+        Los módulos hijos heredarán groupId y version automáticamente.
+    -->
+    <groupId>com.cortadai</groupId>
     <artifactId>poc-03-sck</artifactId>
     <version>1.0.0</version>
-    <packaging>pom</packaging>
-    <name>poc-03-sck</name>
-    <description>Proyecto padre (aggregator) para módulos hijos</description>
 
+    <!--
+        packaging=pom indica que este NO es un JAR/WAR ejecutable, sino un
+        proyecto contenedor que solo sirve para agregar y configurar módulos hijos.
+    -->
+    <packaging>pom</packaging>
+
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        METADATA DEL PROYECTO
+        ════════════════════════════════════════════════════════════════════════
+        Información descriptiva útil para documentación y herramientas.
+    -->
+    <name>POC Spring Cloud Kubernetes</name>
+    <description>
+        Proyecto de demostración (Proof of Concept) de arquitectura de microservicios
+        con Spring Cloud Kubernetes. Incluye service discovery nativo, configuración
+        centralizada, circuit breakers con Resilience4j, y distributed tracing con Zipkin.
+        Diseñado como material educativo para aprender patrones de microservicios en Kubernetes.
+    </description>
+    <url>https://github.com/Cortadai/poc-03-sck</url>
+
+    <organization>
+        <name>*</name>
+        <url>*</url>
+    </organization>
+
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        MÓDULOS DEL PROYECTO
+        ════════════════════════════════════════════════════════════════════════
+        Lista de sub-proyectos que Maven compilará cuando ejecutes 'mvn install'
+        desde este directorio. El orden importa: Maven los construye en este orden
+        (aunque también respeta dependencias entre módulos).
+
+        Arquitectura de servicios:
+        ┌─────────────────┐
+        │  gateway (8080) │ ← Punto de entrada, enruta peticiones
+        └────────┬────────┘
+                 │
+        ┌────────┴────────┬──────────────────┐
+        │                 │                  │
+        ▼                 ▼                  ▼
+    ┌─────────┐    ┌────────────┐    ┌──────────────┐
+    │employee │    │ department │    │ organization │
+    │ (8081)  │    │   (8082)   │    │    (8083)    │
+    └─────────┘    └─────┬──────┘    └──────┬───────┘
+                         │                  │
+                         └────► employee ◄──┘
+    -->
     <modules>
-        <module>admin-service</module>
-        <module>gateway-service</module>
-        <module>employee-service</module>
-        <module>department-service</module>
-        <module>organization-service</module>
+        <!-- Servicios de infraestructura -->
+        <module>admin-service</module>      <!-- Spring Boot Admin para monitorización -->
+        <module>gateway-service</module>    <!-- API Gateway, punto de entrada único -->
+
+        <!-- Servicios de negocio (ordenados por dependencia) -->
+        <module>employee-service</module>   <!-- Servicio hoja, sin dependencias downstream -->
+        <module>department-service</module> <!-- Depende de employee-service -->
+        <module>organization-service</module> <!-- Depende de department y employee -->
     </modules>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        PROPIEDADES (VARIABLES) DEL PROYECTO
+        ════════════════════════════════════════════════════════════════════════
+        Las propiedades son variables reutilizables en el POM. Se acceden con ${nombre}.
+
+        BUENAS PRÁCTICAS:
+        - Centralizar TODAS las versiones aquí, no en los módulos hijos
+        - Usar nombres descriptivos terminados en .version
+        - Agrupar por categoría con comentarios
+    -->
     <properties>
+        <!-- ═══ Versión de Java ═══
+             Usamos Java 21 (LTS) por sus mejoras de rendimiento y características
+             como Virtual Threads, Pattern Matching y Record Patterns -->
         <java.version>21</java.version>
+
+        <!-- ═══ Versiones del Ecosistema Spring ═══
+             Spring Boot 3.5.x requiere Spring Cloud 2025.0.x (código "Moorgate")
+             Ver matriz de compatibilidad: https://spring.io/projects/spring-cloud -->
         <spring-boot.version>3.5.7</spring-boot.version>
         <spring-cloud.version>2025.0.0</spring-cloud.version>
+
+        <!-- ═══ Kubernetes Client ═══
+             Fabric8 es el cliente Java más popular para Kubernetes.
+             Spring Cloud Kubernetes lo usa internamente para service discovery -->
         <fabric8.version>7.1.0</fabric8.version>
+
+        <!-- ═══ Observabilidad y Tracing ═══
+             Micrometer es la fachada de métricas de Spring Boot (como SLF4J para logs).
+             Zipkin Reporter envía los spans de tracing al servidor Zipkin -->
+        <micrometer-tracing.version>1.4.4</micrometer-tracing.version>
+        <zipkin-reporter.version>3.4.2</zipkin-reporter.version>
+
+        <!-- ═══ Utilidades de Desarrollo ═══ -->
+        <lombok.version>1.18.36</lombok.version>
+
+        <!-- ═══ Documentación de API ═══
+             SpringDoc genera documentación OpenAPI 3.0 (antes conocido como Swagger) -->
+        <springdoc-openapi.version>2.8.8</springdoc-openapi.version>
+
+        <!-- ═══ Testing ═══
+             Testcontainers permite levantar contenedores Docker en tests.
+             Usamos K3s (Kubernetes ligero) para tests de integración reales -->
+        <testcontainers.version>1.21.3</testcontainers.version>
+
+        <!-- ═══ Monitorización ═══
+             Spring Boot Admin proporciona UI para monitorizar aplicaciones Spring Boot -->
+        <spring-boot-admin.version>3.5.6</spring-boot-admin.version>
+
+        <!-- ═══ Encoding del Proyecto ═══
+             CRÍTICO: Configurar UTF-8 en todas partes evita problemas con caracteres
+             especiales (tildes, ñ, emojis) en Windows, Linux y macOS -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.compiler.encoding>UTF-8</maven.compiler.encoding>
-        <micrometer-tracing.version>1.4.4</micrometer-tracing.version>
-        <zipkin-reporter.version>3.4.2</zipkin-reporter.version>
     </properties>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        GESTIÓN DE DEPENDENCIAS (dependencyManagement)
+        ════════════════════════════════════════════════════════════════════════
+
+        ¿QUÉ ES dependencyManagement?
+        ════════════════════════════
+        Es una sección DECLARATIVA que define versiones de dependencias SIN añadirlas
+        al proyecto. Los módulos hijos pueden luego usar estas dependencias sin
+        especificar versión - heredan la versión del parent.
+
+        DIFERENCIA CON <dependencies>:
+        - <dependencies>: Añade la dependencia AL proyecto actual
+        - <dependencyManagement>: Solo REGISTRA la versión para uso futuro
+
+        ¿QUÉ ES UN BOM (Bill of Materials)?
+        ═══════════════════════════════════
+        Un BOM es un POM especial que SOLO contiene dependencyManagement.
+        Importar un BOM con <scope>import</scope> trae todas sus versiones gestionadas.
+
+        Ejemplo: spring-boot-dependencies gestiona 300+ dependencias (Jackson, Hibernate,
+        Tomcat, etc.) para que sean compatibles entre sí. Sin BOMs, tendrías que
+        verificar manualmente que Jackson 2.15 es compatible con Spring Boot 3.2.
+
+        ORDEN DE PRECEDENCIA:
+        ════════════════════
+        1. Versión explícita en el módulo hijo
+        2. Versión en dependencyManagement del parent
+        3. Versión del BOM importado
+
+        Por eso importamos los BOMs aquí: cualquier versión que definamos DESPUÉS
+        sobreescribe la del BOM.
+    -->
     <dependencyManagement>
         <dependencies>
-            <!-- BOM de Spring Boot -->
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                BOM DE SPRING BOOT
+                ═══════════════════════════════════════════════════════════════
+                El BOM más importante. Gestiona versiones de:
+                - Todas las dependencias spring-boot-starter-*
+                - Jackson (JSON), Hibernate (JPA), Tomcat/Jetty/Undertow
+                - Bibliotecas de logging (Logback, Log4j2)
+                - Bibliotecas de testing (JUnit, Mockito, AssertJ)
+
+                Sin este BOM, tendrías conflictos de versiones constantemente.
+            -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
@@ -39,7 +220,20 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- BOM de Spring Cloud -->
+
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                BOM DE SPRING CLOUD
+                ═══════════════════════════════════════════════════════════════
+                Gestiona versiones de todos los proyectos Spring Cloud:
+                - Spring Cloud Gateway (nuestro API Gateway)
+                - Spring Cloud Kubernetes (service discovery en K8s)
+                - Spring Cloud OpenFeign (clientes HTTP declarativos)
+                - Spring Cloud CircuitBreaker (Resilience4j)
+
+                IMPORTANTE: La versión de Spring Cloud debe ser compatible con
+                Spring Boot. Consulta: https://spring.io/projects/spring-cloud
+            -->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -47,7 +241,19 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- BOM de fabric8 -->
+
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                BOM DE FABRIC8 KUBERNETES CLIENT
+                ═══════════════════════════════════════════════════════════════
+                Cliente Java para la API de Kubernetes. Spring Cloud Kubernetes
+                lo usa internamente para:
+                - Leer ConfigMaps y Secrets
+                - Descubrir Services para load balancing
+                - Registrar el pod actual en el service registry
+
+                También lo usamos en tests con kubernetes-server-mock.
+            -->
             <dependency>
                 <groupId>io.fabric8</groupId>
                 <artifactId>kubernetes-client-bom</artifactId>
@@ -55,7 +261,19 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- BOM de Micrometer Tracing  -->
+
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                BOM DE MICROMETER TRACING
+                ═══════════════════════════════════════════════════════════════
+                Micrometer Tracing es la abstracción de Spring para distributed tracing.
+                Soporta múltiples backends: Zipkin, Jaeger, Wavefront, etc.
+
+                Componentes que gestiona:
+                - micrometer-tracing (API base)
+                - micrometer-tracing-bridge-brave (conecta con Brave/Zipkin)
+                - micrometer-observation (métricas y observabilidad)
+            -->
             <dependency>
                 <groupId>io.micrometer</groupId>
                 <artifactId>micrometer-tracing-bom</artifactId>
@@ -63,7 +281,16 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- BOM de Zipkin Reporter  -->
+
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                BOM DE ZIPKIN REPORTER
+                ═══════════════════════════════════════════════════════════════
+                Zipkin Reporter envía los spans de tracing al servidor Zipkin.
+                Este BOM gestiona las diferentes implementaciones del reporter:
+                - zipkin-reporter-brave (para usar con Brave tracer)
+                - zipkin-sender-* (diferentes transportes: HTTP, Kafka, etc.)
+            -->
             <dependency>
                 <groupId>io.zipkin.reporter2</groupId>
                 <artifactId>zipkin-reporter-bom</artifactId>
@@ -71,13 +298,113 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                DEPENDENCIAS CON VERSIÓN GESTIONADA (no son BOMs)
+                ═══════════════════════════════════════════════════════════════
+                Estas dependencias individuales también van en dependencyManagement
+                para que los módulos hijos no tengan que especificar versión.
+            -->
+
+            <!-- Lombok: Genera código boilerplate (getters, setters, builders, etc.)
+                 en tiempo de compilación. Reduce drásticamente el código repetitivo.
+                 scope=provided porque solo se necesita en compilación, no en runtime -->
+            <dependency>
+                <groupId>org.projectlombok</groupId>
+                <artifactId>lombok</artifactId>
+                <version>${lombok.version}</version>
+                <scope>provided</scope>
+            </dependency>
+
+            <!-- SpringDoc OpenAPI: Genera documentación OpenAPI 3.0 automáticamente
+                 escaneando los controllers de Spring MVC. Incluye Swagger UI -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc-openapi.version}</version>
+            </dependency>
+
+            <!-- Spring Boot Admin Server: Interfaz web para monitorizar aplicaciones
+                 Spring Boot. Muestra health, metrics, loggers, etc. en tiempo real -->
+            <dependency>
+                <groupId>de.codecentric</groupId>
+                <artifactId>spring-boot-admin-starter-server</artifactId>
+                <version>${spring-boot-admin.version}</version>
+            </dependency>
+
+            <!--
+                ═══════════════════════════════════════════════════════════════
+                DEPENDENCIAS DE TESTING
+                ═══════════════════════════════════════════════════════════════
+            -->
+
+            <!-- Testcontainers Core: Framework para levantar contenedores Docker
+                 en tests de integración. Perfecto para bases de datos, colas, etc. -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers</artifactId>
+                <version>${testcontainers.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- Testcontainers K3s: Levanta un cluster Kubernetes ligero (K3s)
+                 para tests de integración reales con service discovery -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>k3s</artifactId>
+                <version>${testcontainers.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- Testcontainers JUnit Jupiter: Integración con JUnit 5.
+                 Proporciona @Container y @Testcontainers annotations -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${testcontainers.version}</version>
+                <scope>test</scope>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
+    <!--
+        ════════════════════════════════════════════════════════════════════════
+        GESTIÓN DE PLUGINS (pluginManagement)
+        ════════════════════════════════════════════════════════════════════════
+
+        ¿QUÉ ES pluginManagement?
+        ═════════════════════════
+        Similar a dependencyManagement, pero para plugins de Maven.
+        Define configuración de plugins que los módulos hijos pueden heredar.
+
+        Los módulos hijos solo necesitan declarar el plugin (sin configuración):
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                Sin <version> ni <configuration>, hereda del parent
+            </plugin>
+
+        VENTAJAS:
+        - Configuración consistente en todos los módulos
+        - Un solo lugar para actualizar versiones de plugins
+        - Reduce duplicación y errores de configuración
+    -->
     <build>
         <pluginManagement>
             <plugins>
-                <!-- Maven Compiler Plugin -->
+                <!--
+                    ═══════════════════════════════════════════════════════════
+                    MAVEN COMPILER PLUGIN
+                    ═══════════════════════════════════════════════════════════
+                    Compila código Java. Configuraciones importantes:
+
+                    - source/target: Versión de Java para compilación
+                    - encoding: Charset del código fuente (UTF-8 es estándar)
+                    - parameters: Preserva nombres de parámetros en bytecode
+                      (necesario para Spring @PathVariable, @RequestParam, etc.)
+                -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
@@ -87,18 +414,31 @@
                         <target>${java.version}</target>
                         <encoding>${project.build.sourceEncoding}</encoding>
                         <compilerArgs>
+                            <!-- Preserva nombres de parámetros en el bytecode.
+                                 Sin esto, Spring necesita @RequestParam("id") explícito
+                                 en lugar de inferir el nombre del parámetro Java -->
                             <arg>-parameters</arg>
                         </compilerArgs>
                     </configuration>
                 </plugin>
 
-                <!-- Maven Surefire Plugin (para tests) -->
+                <!--
+                    ═══════════════════════════════════════════════════════════
+                    MAVEN SUREFIRE PLUGIN
+                    ═══════════════════════════════════════════════════════════
+                    Ejecuta tests unitarios (fase 'test' del ciclo de vida).
+                    Por convención ejecuta clases *Test.java, Test*.java, *Tests.java
+
+                    Configuramos UTF-8 para evitar problemas con assertions que
+                    contienen caracteres especiales en mensajes de error.
+                -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.2.5</version>
                     <configuration>
-                        <!-- Forzar UTF-8 en la consola de tests -->
+                        <!-- Fuerza UTF-8 en la JVM de tests para evitar problemas
+                             con caracteres especiales en assertions y logs -->
                         <argLine>
                             -Dfile.encoding=UTF-8
                             -Dsun.stdout.encoding=UTF-8
@@ -107,7 +447,14 @@
                     </configuration>
                 </plugin>
 
-                <!-- Maven Resources Plugin -->
+                <!--
+                    ═══════════════════════════════════════════════════════════
+                    MAVEN RESOURCES PLUGIN
+                    ═══════════════════════════════════════════════════════════
+                    Copia recursos (application.yml, templates, etc.) al directorio
+                    de build. Configuramos encoding para que los archivos de
+                    configuración con caracteres especiales se copien correctamente.
+                -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-resources-plugin</artifactId>
@@ -115,6 +462,35 @@
                     <configuration>
                         <encoding>${project.build.sourceEncoding}</encoding>
                     </configuration>
+                </plugin>
+
+                <!--
+                    ═══════════════════════════════════════════════════════════
+                    SPRING BOOT MAVEN PLUGIN
+                    ═══════════════════════════════════════════════════════════
+                    Plugin esencial para aplicaciones Spring Boot:
+
+                    - repackage: Crea un JAR ejecutable (fat JAR) con todas las
+                      dependencias embebidas. Puedes ejecutar con: java -jar app.jar
+
+                    - spring-boot:run: Ejecuta la aplicación en modo desarrollo
+
+                    - build-info: Genera build-info.properties para /actuator/info
+
+                    Los módulos hijos solo necesitan declarar el plugin para
+                    activar el goal 'repackage' en la fase 'package'.
+                -->
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                    <version>${spring-boot.version}</version>
+                    <executions>
+                        <execution>
+                            <goals>
+                                <goal>repackage</goal>
+                            </goals>
+                        </execution>
+                    </executions>
                 </plugin>
             </plugins>
         </pluginManagement>
